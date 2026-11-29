@@ -266,6 +266,8 @@ API routes are unprefixed on the NestJS server (`http://localhost:3000`). Browse
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
+| `GET` | `/` | Public | Service status metadata (`{ service: "tamam-api", status: "ok" }`). |
+| `GET` | `/health` | Public | Live PostgreSQL & Redis readiness probe (`200` ok / `503` degraded). |
 | `POST` | `/auth/signup` | Public (throttled) | Register a new seller store and owner, and send initial OTP. |
 | `POST` | `/auth/otp/request` | Public (throttled) | Request a 6-digit login OTP for an Egyptian mobile number. |
 | `POST` | `/auth/otp/verify` | Public (throttled) | Verify OTP (or complete multi-seller `selectionToken` choice) and set `tamam_session`. |
@@ -358,7 +360,15 @@ Copy-Item apps/api/.env.example apps/api/.env
 Copy-Item apps/web/.env.example apps/web/.env.local
 ```
 
-### 3. Generate Security Secrets
+### 3. Start Local Infrastructure (Docker Compose)
+
+Spin up PostgreSQL 17, Redis 7 (`appendonly` + `noeviction`), and MinIO (with automatic `tamam-proofs` bucket creation):
+
+```bash
+docker compose up -d
+```
+
+### 4. Generate Security Secrets
 
 Generate 32-byte hex keys for `TOKEN_ENCRYPTION_KEY` and `JWT_SECRET` in `apps/api/.env`:
 
@@ -366,14 +376,14 @@ Generate 32-byte hex keys for `TOKEN_ENCRYPTION_KEY` and `JWT_SECRET` in `apps/a
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-### 4. Generate Prisma Client & Run Migrations
+### 5. Generate Prisma Client & Run Migrations
 
 ```bash
 pnpm prisma:generate
 pnpm prisma:migrate
 ```
 
-### 5. Start the Apps
+### 6. Start the Apps
 
 Start the NestJS API on **http://localhost:3000**:
 
@@ -389,7 +399,7 @@ pnpm dev:web
 
 > **Note:** The public landing page at `/` and `/landing` renders standalone even when `apps/api` is stopped. Signed-in dashboard routes (`/`, `/proofs/[id]`, `/evidence`, `/onboarding`, `/settings`) and `/login` require the API, PostgreSQL, and Redis to be running.
 
-### 6. WhatsApp Webhook Configuration
+### 7. WhatsApp Webhook Configuration
 
 Point your Meta WhatsApp app webhook callback URL to `<your-api-url>/webhooks/whatsapp` using the same verify token configured in `META_WEBHOOK_VERIFY_TOKEN` and app secret in `META_APP_SECRET`.
 

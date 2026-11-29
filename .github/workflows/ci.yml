@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API (Typecheck, Lint, Unit, Corpus, E2E)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tamam
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d tamam"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/tamam?schema=public
+      REDIS_URL: redis://127.0.0.1:6379
+      S3_BUCKET: tamam-proofs
+      S3_REGION: us-east-1
+      S3_ENDPOINT: http://127.0.0.1:9000
+      S3_FORCE_PATH_STYLE: 'true'
+      S3_ACCESS_KEY_ID: minioadmin
+      S3_SECRET_ACCESS_KEY: minioadmin
+      TOKEN_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      JWT_SECRET: fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210
+      META_APP_SECRET: ci_meta_app_secret
+      META_WEBHOOK_VERIFY_TOKEN: ci_verify_token
+      TAMAM_ALERT_PHONE_NUMBER_ID: '999000111'
+      TAMAM_ALERT_ACCESS_TOKEN: ci_alert_token
+      CORS_ORIGIN: http://localhost:3001
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.24.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client & apply migrations
+        run: |
+          pnpm --filter api prisma:generate
+          pnpm --filter api exec prisma migrate deploy --config ./prisma7.config.ts
+
+      - name: Typecheck, lint, unit tests with coverage & build
+        run: |
+          pnpm --filter api typecheck
+          pnpm --filter api lint
+          pnpm --filter api test:cov
+          pnpm --filter api build
+
+      - name: Evaluate Egyptian SMS corpus
+        run: pnpm --filter api eval:corpus -- --sms-fixtures scripts/fixtures/sample-sms-corpus.json
+
+      - name: Start MinIO & run full-stack E2E suite
+        run: |
+          docker run -d --name ci-minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=minioadmin \
+            -e MINIO_ROOT_PASSWORD=minioadmin \
+            minio/minio:latest server /data
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:9000/minio/health/live; then break; fi
+            sleep 1
+          done
+          pnpm --filter api test:e2e
+
+  web:
+    name: Web (Typecheck, Lint, Test, Build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.24.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck, lint, test & build
+        run: |
+          pnpm --filter web typecheck
+          pnpm --filter web lint
+          pnpm --filter web test
+          pnpm --filter web build
