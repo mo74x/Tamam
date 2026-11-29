@@ -155,7 +155,8 @@ flowchart LR
 - `/proofs/[id]` — Proof triage view with 300-second signed receipt URL (and on-error refresh), extracted fields, buyer `trustScore` meter, unclaimed candidate evidence linking, manual EGP-to-piasters entry for unparsed SMS, and confirm/reject actions.
 - `/evidence` — Manual SMS/notification paste form (`POST /api/evidence`) and filterable evidence log.
 - `/onboarding` — WhatsApp channel setup (`OWNER`), Android device registration with one-time token reveal (`OWNER`), and synthetic test round-trip trigger.
-- `/settings` — Match windows, debounce, retention days (`7–90`), Egyptian Arabic reply templates, evidence secret rotation, team management, and monthly plan usage meters (`OWNER`).
+- `/settings` — Match windows, debounce, retention days (`7–90`), Egyptian Arabic reply templates, evidence secret rotation, team management, monthly plan usage meters, and append-only audit log viewer (`OWNER`).
+- Supports shared Light/Dark themes and Arabic (`RTL`) / English (`LTR`) switching across the landing page, `/login`, and authenticated dashboard.
 
 ### Bilingual Landing Page
 - Full Arabic (`RTL`) and English (`LTR`) copy with a header toggle (`?lang=ar|en` supported and persisted in `localStorage`).
@@ -282,6 +283,7 @@ API routes are unprefixed on the NestJS server (`http://localhost:3000`). Browse
 | `POST` | `/proofs/:id/reject` | `OWNER`, `MODERATOR` | Reject a proof with optional `isFraud` flag and reviewer note. |
 | `GET` | `/evidence` | Session | Cursor-paginated evidence list with optional `?claimed=true\|false`. |
 | `POST` | `/evidence` | `OWNER`, `MODERATOR` | Ingest and parse manually pasted bank/wallet SMS text. |
+| `GET` | `/audit-logs` | `OWNER` | Cursor-paginated append-only audit trail with optional `?entityType=`, `?cursor=`, `?limit=` filters. |
 
 ### Seller Setup, Channels, Devices, Team & Billing
 

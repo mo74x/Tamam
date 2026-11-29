@@ -1,4 +1,7 @@
-export type MemberRole = 'OWNER' | 'MODERATOR' | 'VIEWER';
+export type UiLang = 'ar' | 'en';
+export type UiTheme = 'light' | 'dark';
+
+export type MemberRole = 'OWNER' | 'MODERATOR';
 export type PlanTier = 'STARTER' | 'GROWTH' | 'PRO';
 export type ProofStatus =
   | 'PROCESSING'
@@ -20,12 +23,7 @@ export type ChannelType =
   | 'WHATSAPP_FORWARD'
   | 'WHATSAPP_DEDICATED'
   | 'WHATSAPP_COEXISTENCE';
-export type EvidenceSource =
-  | 'ANDROID_NOTIFICATION'
-  | 'ANDROID_SMS'
-  | 'MANUAL_PASTE'
-  | 'BANK_EMAIL'
-  | 'WEBHOOK';
+export type EvidenceSource = 'ANDROID_NOTIF' | 'SMS_FORWARD' | 'MANUAL_PASTE' | 'EMAIL';
 
 export interface SessionSeller {
   id: string;
@@ -229,4 +227,29 @@ export interface BillingUsageResponse {
     llmFallbackCalls: number;
     templateAlerts: number;
   };
+}
+
+export type AuditEntityType =
+  | 'PROOF'
+  | 'EVIDENCE'
+  | 'MATCH'
+  | 'DEVICE'
+  | 'SELLER'
+  | 'TEAM_MEMBER'
+  | 'BILLING';
+
+export interface AuditLogItem {
+  id: string;
+  entityType: string;
+  entityId: string;
+  action: string;
+  actorType: string;
+  actorId: string | null;
+  payload: unknown;
+  createdAt: string;
+}
+
+export interface AuditLogListResponse {
+  items: AuditLogItem[];
+  nextCursor: string | null;
 }

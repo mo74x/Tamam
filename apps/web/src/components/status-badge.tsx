@@ -1,3 +1,6 @@
+'use client';
+
+import { useUiPreferences } from '@/components/ui-preferences-provider';
 import { PROOF_STATUS_META } from '@/lib/format';
 import type { ProofStatus } from '@/lib/types';
 
@@ -13,7 +16,12 @@ const TONE_CLASSES: Record<'emerald' | 'amber' | 'crimson' | 'slate', string> = 
 };
 
 export function StatusBadge({ status }: { status: ProofStatus }) {
-  const meta = PROOF_STATUS_META[status] ?? { label: status, tone: 'slate' as const };
+  const { lang } = useUiPreferences();
+  const meta = PROOF_STATUS_META[status] ?? {
+    label: status,
+    labelEn: status,
+    tone: 'slate' as const,
+  };
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-xs font-semibold whitespace-nowrap ${TONE_CLASSES[meta.tone]}`}
@@ -21,7 +29,7 @@ export function StatusBadge({ status }: { status: ProofStatus }) {
       {status === 'WAITING' && (
         <span className="live-dot h-1.5 w-1.5 rounded-full bg-[var(--tone-amber-fg)]" />
       )}
-      {meta.label}
+      {lang === 'en' ? meta.labelEn : meta.label}
     </span>
   );
 }

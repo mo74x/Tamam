@@ -1,4 +1,5 @@
 import type {
+  AuditLogListResponse,
   BillingUsageResponse,
   ChannelItem,
   ChannelType,
@@ -285,5 +286,13 @@ export const clientApi = {
   },
   getBillingUsage() {
     return apiFetch<BillingUsageResponse>('/billing/usage');
+  },
+  listAuditLogs(params?: { entityType?: string; cursor?: string; limit?: number }) {
+    const qs = new URLSearchParams();
+    if (params?.entityType) qs.set('entityType', params.entityType);
+    if (params?.cursor) qs.set('cursor', params.cursor);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const query = qs.toString();
+    return apiFetch<AuditLogListResponse>(`/audit-logs${query ? `?${query}` : ''}`);
   },
 };

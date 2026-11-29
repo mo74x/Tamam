@@ -45,6 +45,14 @@ const ManualEvidenceSchema = z.object({
   receivedAt: z.string().datetime().optional(),
 });
 
+const ListAuditLogsQuerySchema = z.object({
+  entityType: z
+    .enum(['PROOF', 'EVIDENCE', 'MATCH', 'DEVICE', 'SELLER', 'TEAM_MEMBER', 'BILLING'])
+    .optional(),
+  cursor: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+});
+
 @UseGuards(SessionGuard, RolesGuard)
 @Roles(MemberRole.OWNER, MemberRole.MODERATOR)
 @Controller()
@@ -130,5 +138,14 @@ export class DashboardController {
   @Get('summary/daily')
   getDailySummary(@Req() req: AuthenticatedRequest) {
     return this.dashboardService.getDailySummary(req.session.sellerId);
+  }
+
+  @SkipThrottle()
+  @Get('audit-logs')
+  @Roles(MemberRole.OWNER)
+  listAuditLogs(@Req() req: AuthenticatedRequest, @Query() query: unknown) {
+    const parsed = ListAuditLogsQuerySchema.safeParse(query);
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    return this.dashboardService.listAuditLogs(req.session.sellerId, parsed.data);
   }
 }

@@ -2,6 +2,7 @@
 
 import {
   ArrowUpLeft,
+  ArrowUpRight,
   Check,
   Copy,
   FlaskConical,
@@ -13,10 +14,11 @@ import {
 import Link from 'next/link';
 import { useState } from 'react';
 import { TonePill } from '@/components/status-badge';
+import { useUiPreferences } from '@/components/ui-preferences-provider';
 import { ApiError, clientApi } from '@/lib/api';
 import {
-  CHANNEL_TYPE_LABELS,
-  formatRelativeTimeAr,
+  formatRelativeTime,
+  getChannelTypeLabel,
   isDeviceOnline,
 } from '@/lib/format';
 import type { ChannelItem, ChannelType, MemberRole, RegisteredDevice } from '@/lib/types';
@@ -32,6 +34,10 @@ export function OnboardingView({
   memberRole: MemberRole;
   sellerId: string;
 }) {
+  const { lang, isRtl } = useUiPreferences();
+  const isEn = lang === 'en';
+  const OpenArrow = isRtl ? ArrowUpLeft : ArrowUpRight;
+
   const isOwner = memberRole === 'OWNER';
   const canRunTest = memberRole === 'OWNER' || memberRole === 'MODERATOR';
 
@@ -85,7 +91,13 @@ export function OnboardingView({
       setWabaId('');
       setAccessToken('');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذر ربط قناة واتساب');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : isEn
+            ? 'Could not connect WhatsApp channel.'
+            : 'تعذر ربط قناة واتساب',
+      );
     } finally {
       setSavingChannel(false);
     }
@@ -97,7 +109,13 @@ export function OnboardingView({
       await clientApi.deleteChannel(id);
       setChannels((prev) => prev.filter((c) => c.id !== id));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذر حذف القناة');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : isEn
+            ? 'Could not delete channel.'
+            : 'تعذر حذف القناة',
+      );
     }
   }
 
@@ -105,7 +123,11 @@ export function OnboardingView({
     e.preventDefault();
     setError(null);
     if (deviceLabel.trim().length < 2) {
-      setError('أدخل اسماً واضحاً للجهاز (حرفان على الأقل)');
+      setError(
+        isEn
+          ? 'Enter a clear device label (at least 2 characters).'
+          : 'أدخل اسماً واضحاً للجهاز (حرفان على الأقل)',
+      );
       return;
     }
 
@@ -120,7 +142,13 @@ export function OnboardingView({
       setCopiedToken(false);
       setDeviceLabel('');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذر تسجيل الجهاز');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : isEn
+            ? 'Could not register device.'
+            : 'تعذر تسجيل الجهاز',
+      );
     } finally {
       setSavingDevice(false);
     }
@@ -132,7 +160,13 @@ export function OnboardingView({
       await clientApi.deleteDevice(id);
       setDevices((prev) => prev.filter((d) => d.id !== id));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذر إزالة الجهاز');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : isEn
+            ? 'Could not remove device.'
+            : 'تعذر إزالة الجهاز',
+      );
     }
   }
 
@@ -152,7 +186,13 @@ export function OnboardingView({
       const res = await clientApi.runTestRoundtrip();
       setTestResult({ proofId: res.proofId, evidenceId: res.evidenceId, ref: res.ref });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذر تشغيل اختبار المطابقة');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : isEn
+            ? 'Could not start test round-trip.'
+            : 'تعذر تشغيل اختبار المطابقة',
+      );
     } finally {
       setRunningTest(false);
     }
@@ -162,11 +202,12 @@ export function OnboardingView({
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-[var(--ink-primary)]">
-          الربط والأجهزة والاختبار
+          {isEn ? 'Onboarding, Devices & Test' : 'الربط والأجهزة والاختبار'}
         </h1>
         <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-          إعداد قناة واتساب، تسجيل موبايل الأندرويد المستقبل لإشعارات التحويل، واختبار دورة المطابقة
-          كاملة.
+          {isEn
+            ? 'Configure your WhatsApp channel, register your store Android alert phone, and verify matching end to end.'
+            : 'إعداد قناة واتساب، تسجيل موبايل الأندرويد المستقبل لإشعارات التحويل، واختبار دورة المطابقة كاملة.'}
         </p>
       </div>
 
@@ -180,20 +221,22 @@ export function OnboardingView({
       )}
 
       {/* 1. WhatsApp Channels (OWNER-only) */}
-      <section className="surface-panel p-5 space-y-5">
+      <section className="surface-panel space-y-5 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
           <div className="flex items-center gap-2">
             <MessageSquare className="h-4 w-4 text-[var(--ink-primary)]" />
             <h2 className="text-base font-bold text-[var(--ink-primary)]">
-              1. قنوات واتساب المتصلة
+              {isEn ? '1. Connected WhatsApp Channels' : '1. قنوات واتساب المتصلة'}
             </h2>
           </div>
-          {!isOwner && <TonePill tone="slate">للمالك فقط</TonePill>}
+          {!isOwner && <TonePill tone="slate">{isEn ? 'Owner only' : 'للمالك فقط'}</TonePill>}
         </div>
 
         {!isOwner ? (
           <p className="text-sm text-[var(--ink-secondary)]">
-            إضافة أو تعديل قنوات واتساب متاح لصاحب المتجر (المالك) فقط.
+            {isEn
+              ? 'Connecting or removing WhatsApp channels requires the Owner role.'
+              : 'إضافة أو تعديل قنوات واتساب متاح لصاحب المتجر (المالك) فقط.'}
           </p>
         ) : (
           <>
@@ -207,10 +250,10 @@ export function OnboardingView({
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-bold text-[var(--ink-primary)]">
-                          {CHANNEL_TYPE_LABELS[ch.type]}
+                          {getChannelTypeLabel(ch.type, lang)}
                         </span>
                         <TonePill tone={ch.isActive ? 'emerald' : 'slate'}>
-                          {ch.isActive ? 'نشط' : 'متوقف'}
+                          {ch.isActive ? (isEn ? 'Active' : 'نشط') : isEn ? 'Inactive' : 'متوقف'}
                         </TonePill>
                       </div>
                       {ch.phoneNumberId && (
@@ -226,7 +269,7 @@ export function OnboardingView({
                       className="btn-danger h-9 min-h-0 px-3 text-xs"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      <span>إزالة</span>
+                      <span>{isEn ? 'Remove' : 'إزالة'}</span>
                     </button>
                   </div>
                 ))}
@@ -236,25 +279,35 @@ export function OnboardingView({
             <form onSubmit={handleAddChannel} className="space-y-4">
               <div>
                 <label className="mb-2 block text-xs font-semibold text-[var(--ink-secondary)]">
-                  اختر وضع التشغيل
+                  {isEn ? 'Choose connection mode' : 'اختر وضع التشغيل'}
                 </label>
                 <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
                   {(
                     [
                       {
                         type: 'WHATSAPP_FORWARD',
-                        title: 'تحويل الصور لرقم تمام',
-                        desc: 'أسرع بداية بدون Meta API — حوّل صور الإيصالات من واتسابك لرقم تمام.',
+                        titleAr: 'تحويل الصور لرقم تمام',
+                        titleEn: 'Forward to Tamam Number',
+                        descAr:
+                          'أسرع بداية بدون Meta API — حوّل صور الإيصالات من واتسابك لرقم تمام.',
+                        descEn:
+                          'Fastest setup with zero Meta API config — forward buyer receipts to Tamam.',
                       },
                       {
                         type: 'WHATSAPP_DEDICATED',
-                        title: 'رقم واتساب API مخصص',
-                        desc: 'ربط مباشر مع Cloud API للرد التلقائي على العملاء.',
+                        titleAr: 'رقم واتساب API مخصص',
+                        titleEn: 'Dedicated WhatsApp Cloud API',
+                        descAr: 'ربط مباشر مع Cloud API للرد التلقائي على العملاء.',
+                        descEn: 'Direct Meta Cloud API number with automated customer replies.',
                       },
                       {
                         type: 'WHATSAPP_COEXISTENCE',
-                        title: 'تعايش واتساب بيزنس',
-                        desc: 'تشغيل Cloud API بجانب تطبيق WhatsApp Business على نفس الرقم.',
+                        titleAr: 'تعايش واتساب بيزنس',
+                        titleEn: 'WhatsApp Business Coexistence',
+                        descAr:
+                          'تشغيل Cloud API بجانب تطبيق WhatsApp Business على نفس الرقم.',
+                        descEn:
+                          'Run Cloud API automation alongside WhatsApp Business on the same number.',
                       },
                     ] as const
                   ).map((opt) => {
@@ -264,15 +317,17 @@ export function OnboardingView({
                         key={opt.type}
                         type="button"
                         onClick={() => setChannelType(opt.type)}
-                        className={`rounded-md border p-3.5 text-right transition-colors ${
+                        className={`rounded-md border p-3.5 text-start transition-colors cursor-pointer ${
                           selected
                             ? 'border-[var(--ink-primary)] bg-[var(--bg-subtle)]'
                             : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
                         }`}
                       >
-                        <p className="text-sm font-bold text-[var(--ink-primary)]">{opt.title}</p>
+                        <p className="text-sm font-bold text-[var(--ink-primary)]">
+                          {isEn ? opt.titleEn : opt.titleAr}
+                        </p>
                         <p className="mt-1 text-xs leading-5 text-[var(--ink-secondary)]">
-                          {opt.desc}
+                          {isEn ? opt.descEn : opt.descAr}
                         </p>
                       </button>
                     );
@@ -305,7 +360,7 @@ export function OnboardingView({
                       htmlFor="wabaId"
                       className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]"
                     >
-                      WABA ID (اختياري)
+                      {isEn ? 'WABA ID (optional)' : 'WABA ID (اختياري)'}
                     </label>
                     <input
                       id="wabaId"
@@ -341,7 +396,15 @@ export function OnboardingView({
               <div className="flex justify-end">
                 <button type="submit" disabled={savingChannel} className="btn-primary">
                   <Plus className="h-4 w-4" />
-                  <span>{savingChannel ? 'جاري الربط والتحقق...' : 'إضافة القناة'}</span>
+                  <span>
+                    {savingChannel
+                      ? isEn
+                        ? 'Connecting & verifying...'
+                        : 'جاري الربط والتحقق...'
+                      : isEn
+                        ? 'Add channel'
+                        : 'إضافة القناة'}
+                  </span>
                 </button>
               </div>
             </form>
@@ -350,16 +413,17 @@ export function OnboardingView({
       </section>
 
       {/* 2. Android Device Registration */}
-      <section className="surface-panel p-5 space-y-5">
+      <section className="surface-panel space-y-5 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
           <div className="flex items-center gap-2">
             <Smartphone className="h-4 w-4 text-[var(--ink-primary)]" />
             <h2 className="text-base font-bold text-[var(--ink-primary)]">
-              2. أجهزة أندرويد المستقبلة للإشعارات
+              {isEn ? '2. Store Android Listener Devices' : '2. أجهزة أندرويد المستقبلة للإشعارات'}
             </h2>
           </div>
           <span className="text-xs text-[var(--ink-muted)] tabular-nums">
-            معرّف المتجر: <span dir="ltr">{sellerId}</span>
+            {isEn ? 'Seller ID: ' : 'معرّف المتجر: '}
+            <span dir="ltr">{sellerId}</span>
           </span>
         </div>
 
@@ -367,15 +431,19 @@ export function OnboardingView({
         {oneTimeDeviceToken && (
           <div className="rounded-md border border-[var(--tone-amber-border)] bg-[var(--tone-amber-bg)] p-4">
             <p className="text-sm font-bold text-[var(--tone-amber-fg)]">
-              تم تسجيل الجهاز «{oneTimeDeviceToken.label}» — احفظ رمز الجهاز الآن
+              {isEn
+                ? `Device "${oneTimeDeviceToken.label}" registered — save this token now`
+                : `تم تسجيل الجهاز «${oneTimeDeviceToken.label}» — احفظ رمز الجهاز الآن`}
             </p>
             <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-              يظهر هذا الرمز مرة واحدة فقط. ألصقه داخل تطبيق تمام للأندرويد لربط الإشعارات بأمان.
+              {isEn
+                ? 'This token is shown once only. Paste it into your Android alert forwarder.'
+                : 'يظهر هذا الرمز مرة واحدة فقط. ألصقه داخل تطبيق تمام للأندرويد لربط الإشعارات بأمان.'}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <code
                 dir="ltr"
-                className="flex-1 overflow-x-auto rounded border border-[var(--border-strong)] bg-white px-3 py-2 text-xs font-bold text-[var(--ink-primary)] tabular-nums"
+                className="flex-1 overflow-x-auto rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-bold text-[var(--ink-primary)] tabular-nums"
               >
                 {oneTimeDeviceToken.token}
               </code>
@@ -385,7 +453,9 @@ export function OnboardingView({
                 className="btn-primary h-10 min-h-0 px-3.5 text-xs"
               >
                 {copiedToken ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                <span>{copiedToken ? 'تم النسخ' : 'نسخ الرمز'}</span>
+                <span>
+                  {copiedToken ? (isEn ? 'Copied' : 'تم النسخ') : isEn ? 'Copy token' : 'نسخ الرمز'}
+                </span>
               </button>
             </div>
           </div>
@@ -406,11 +476,13 @@ export function OnboardingView({
                         {dev.deviceLabel}
                       </span>
                       <TonePill tone={online ? 'emerald' : 'crimson'}>
-                        {online ? 'متصل' : 'غير متصل'}
+                        {online ? (isEn ? 'Online' : 'متصل') : isEn ? 'Offline' : 'غير متصل'}
                       </TonePill>
                     </div>
                     <p className="mt-0.5 text-xs text-[var(--ink-muted)] tabular-nums">
-                      آخر نبضة: {formatRelativeTimeAr(dev.lastHeartbeatAt)} — الإصدار{' '}
+                      {isEn ? 'Last heartbeat: ' : 'آخر نبضة: '}
+                      {formatRelativeTime(dev.lastHeartbeatAt, lang)} —{' '}
+                      {isEn ? 'Version ' : 'الإصدار '}
                       <span dir="ltr">{dev.appVersion}</span>
                     </p>
                   </div>
@@ -422,7 +494,7 @@ export function OnboardingView({
                       className="btn-danger h-9 min-h-0 px-3 text-xs"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      <span>إلغاء الربط</span>
+                      <span>{isEn ? 'Revoke' : 'إلغاء الربط'}</span>
                     </button>
                   )}
                 </div>
@@ -430,7 +502,9 @@ export function OnboardingView({
             })}
           </div>
         ) : (
-          <p className="text-sm text-[var(--ink-muted)]">لا توجد أجهزة مسجلة حتى الآن.</p>
+          <p className="text-sm text-[var(--ink-muted)]">
+            {isEn ? 'No devices registered yet.' : 'لا توجد أجهزة مسجلة حتى الآن.'}
+          </p>
         )}
 
         {isOwner && (
@@ -440,7 +514,7 @@ export function OnboardingView({
                 htmlFor="deviceLabel"
                 className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]"
               >
-                اسم الجهاز
+                {isEn ? 'Device label' : 'اسم الجهاز'}
               </label>
               <input
                 id="deviceLabel"
@@ -450,7 +524,9 @@ export function OnboardingView({
                 maxLength={80}
                 value={deviceLabel}
                 onChange={(e) => setDeviceLabel(e.target.value)}
-                placeholder="مثال: موبايل الكاشير - فرع مدينة نصر"
+                placeholder={
+                  isEn ? 'e.g. Cashier Phone - Nasr City' : 'مثال: موبايل الكاشير - فرع مدينة نصر'
+                }
                 className="field-input"
               />
             </div>
@@ -459,7 +535,7 @@ export function OnboardingView({
                 htmlFor="appVersion"
                 className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]"
               >
-                إصدار التطبيق
+                {isEn ? 'App version' : 'إصدار التطبيق'}
               </label>
               <input
                 id="appVersion"
@@ -473,7 +549,15 @@ export function OnboardingView({
             <div className="flex items-end sm:col-span-3">
               <button type="submit" disabled={savingDevice} className="btn-primary w-full">
                 <Plus className="h-4 w-4" />
-                <span>{savingDevice ? 'جاري التسجيل...' : 'تسجيل جهاز جديد'}</span>
+                <span>
+                  {savingDevice
+                    ? isEn
+                      ? 'Registering...'
+                      : 'جاري التسجيل...'
+                    : isEn
+                      ? 'Register device'
+                      : 'تسجيل جهاز جديد'}
+                </span>
               </button>
             </div>
           </form>
@@ -482,18 +566,19 @@ export function OnboardingView({
 
       {/* 3. End-to-End Test Round-Trip */}
       {canRunTest && (
-        <section className="surface-panel p-5 space-y-4">
+        <section className="surface-panel space-y-4 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
                 <FlaskConical className="h-4 w-4 text-[var(--ink-primary)]" />
                 <h2 className="text-base font-bold text-[var(--ink-primary)]">
-                  3. اختبار دورة المطابقة (تجريبي)
+                  {isEn ? '3. Synthetic Test Round-Trip' : '3. اختبار دورة المطابقة (تجريبي)'}
                 </h2>
               </div>
               <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-                ينشئ إيصالاً تجريبياً بقيمة 100.00 جنيه مع إشعار تحويل مطابق (لا يُحسب في إجمالي
-                مبيعات اليوم) للتأكد من عمل محرك المطابقة.
+                {isEn
+                  ? 'Creates a synthetic 100.00 EGP proof + matching evidence pair (excluded from daily totals) to verify your matching queue.'
+                  : 'ينشئ إيصالاً تجريبياً بقيمة 100.00 جنيه مع إشعار تحويل مطابق (لا يُحسب في إجمالي مبيعات اليوم) للتأكد من عمل محرك المطابقة.'}
               </p>
             </div>
 
@@ -504,7 +589,15 @@ export function OnboardingView({
               className="btn-emerald shrink-0"
             >
               <FlaskConical className="h-4 w-4" />
-              <span>{runningTest ? 'جاري الاختبار...' : 'تشغيل اختبار الآن'}</span>
+              <span>
+                {runningTest
+                  ? isEn
+                    ? 'Running...'
+                    : 'جاري الاختبار...'
+                  : isEn
+                    ? 'Run test now'
+                    : 'تشغيل اختبار الآن'}
+              </span>
             </button>
           </div>
 
@@ -512,18 +605,21 @@ export function OnboardingView({
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[var(--tone-emerald-border)] bg-[var(--tone-emerald-bg)] px-4 py-3 text-xs">
               <div>
                 <p className="font-bold text-[var(--tone-emerald-fg)]">
-                  تم إرسال الاختبار لمحرك المطابقة بنجاح
+                  {isEn
+                    ? 'Synthetic test queued into the matching engine'
+                    : 'تم إرسال الاختبار لمحرك المطابقة بنجاح'}
                 </p>
                 <p className="mt-0.5 text-[var(--ink-secondary)] tabular-nums">
-                  المرجع التجريبي: <strong dir="ltr">{testResult.ref}</strong>
+                  {isEn ? 'Test Ref: ' : 'المرجع التجريبي: '}
+                  <strong dir="ltr">{testResult.ref}</strong>
                 </p>
               </div>
               <Link
                 href={`/proofs/${testResult.proofId}`}
-                className="inline-flex h-9 items-center gap-1 rounded-md border border-[var(--tone-emerald-border)] bg-white px-3 font-semibold text-[var(--tone-emerald-fg)] hover:bg-[var(--bg-inset)]"
+                className="inline-flex h-9 items-center gap-1 rounded-md border border-[var(--tone-emerald-border)] bg-[var(--bg-surface)] px-3 font-semibold text-[var(--tone-emerald-fg)] hover:bg-[var(--bg-inset)]"
               >
-                <span>معاينة الإيصال التجريبي</span>
-                <ArrowUpLeft className="h-3.5 w-3.5" />
+                <span>{isEn ? 'Inspect test proof' : 'معاينة الإيصال التجريبي'}</span>
+                <OpenArrow className="h-3.5 w-3.5" />
               </Link>
             </div>
           )}

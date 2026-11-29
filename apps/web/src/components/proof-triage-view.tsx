@@ -2,6 +2,7 @@
 
 import {
   AlertOctagon,
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   ExternalLink,
@@ -14,14 +15,16 @@ import {
 import Link from 'next/link';
 import { useState } from 'react';
 import { StatusBadge, TonePill } from '@/components/status-badge';
+import { useUiPreferences } from '@/components/ui-preferences-provider';
 import { ApiError, clientApi } from '@/lib/api';
 import {
   egpToPiastersString,
-  EVIDENCE_SOURCE_LABELS,
   formatCairoDateTime,
   formatEgpFromPiasters,
-  formatReasonAr,
-  PAYMENT_METHOD_LABELS,
+  formatReason,
+  getEvidenceSourceLabel,
+  getPaymentMethodLabel,
+  getRoleLabel,
 } from '@/lib/format';
 import type { EvidenceRecord, MemberRole, ProofDetailResponse } from '@/lib/types';
 
@@ -32,6 +35,10 @@ export function ProofTriageView({
   initialData: ProofDetailResponse;
   memberRole: MemberRole;
 }) {
+  const { lang, isRtl } = useUiPreferences();
+  const isEn = lang === 'en';
+  const BackArrow = isRtl ? ArrowRight : ArrowLeft;
+
   const [data, setData] = useState<ProofDetailResponse>(initialData);
   const [selectedEvidenceId, setSelectedEvidenceId] = useState<string>('');
   const [manualEgp, setManualEgp] = useState<string>('');
@@ -68,7 +75,13 @@ export function ProofTriageView({
       setData(fresh);
       setImgBroken(false);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذر تحديث بيانات الإيصال');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : isEn
+            ? 'Could not refresh proof details.'
+            : 'تعذر تحديث بيانات الإيصال',
+      );
     } finally {
       setRefreshingUrl(false);
     }
@@ -91,7 +104,11 @@ export function ProofTriageView({
     if (needsManualAmount) {
       const converted = egpToPiastersString(manualEgp);
       if (!converted) {
-        setError('أدخل مبلغ التحويل بالجنيه بشكل صحيح (مثال: 450 أو 450.50)');
+        setError(
+          isEn
+            ? 'Enter a valid EGP amount (e.g. 450 or 450.50).'
+            : 'أدخل مبلغ التحويل بالجنيه بشكل صحيح (مثال: 450 أو 450.50)',
+        );
         return;
       }
       manualAmountPiasters = converted;
@@ -108,9 +125,19 @@ export function ProofTriageView({
       setSelectedEvidenceId('');
       setManualEgp('');
       setNote('');
-      setSuccess('تم تأكيد الإيصال وإرسال إشعار التأكيد بنجاح.');
+      setSuccess(
+        isEn
+          ? 'Proof confirmed and buyer confirmation queued.'
+          : 'تم تأكيد الإيصال وإرسال إشعار التأكيد بنجاح.',
+      );
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذر تأكيد الإيصال');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : isEn
+            ? 'Could not confirm proof.'
+            : 'تعذر تأكيد الإيصال',
+      );
     } finally {
       setSubmitting(null);
     }
@@ -129,11 +156,21 @@ export function ProofTriageView({
       setNote('');
       setSuccess(
         isFraud
-          ? 'تم رفض الإيصال وتسجيله كمؤشر احتيال لخفض تقييم المرسل.'
-          : 'تم رفض الإيصال بنجاح.',
+          ? isEn
+            ? 'Proof rejected and marked as fraud to penalize buyer trust score.'
+            : 'تم رفض الإيصال وتسجيله كمؤشر احتيال لخفض تقييم المرسل.'
+          : isEn
+            ? 'Proof rejected.'
+            : 'تم رفض الإيصال بنجاح.',
       );
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذر رفض الإيصال');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : isEn
+            ? 'Could not reject proof.'
+            : 'تعذر رفض الإيصال',
+      );
     } finally {
       setSubmitting(null);
     }
@@ -149,7 +186,7 @@ export function ProofTriageView({
           ? 'amber'
           : 'crimson';
 
-  const reasonText = formatReasonAr(proof.statusReason);
+  const reasonText = formatReason(proof.statusReason, lang);
 
   return (
     <div className="space-y-6">
@@ -160,16 +197,19 @@ export function ProofTriageView({
             href="/"
             className="inline-flex h-10 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
           >
-            <ArrowRight className="h-4 w-4" />
-            العودة للطابور
+            <BackArrow className="h-4 w-4" />
+            {isEn ? 'Back to queue' : 'العودة للطابور'}
           </Link>
           <div>
             <div className="flex items-center gap-2.5">
-              <h1 className="text-xl font-bold text-[var(--ink-primary)]">مراجعة الإيصال</h1>
+              <h1 className="text-xl font-bold text-[var(--ink-primary)]">
+                {isEn ? 'Proof Triage' : 'مراجعة الإيصال'}
+              </h1>
               <StatusBadge status={proof.status} />
             </div>
             <p className="mt-0.5 text-xs text-[var(--ink-muted)] tabular-nums">
-              أُرسل في {formatCairoDateTime(proof.createdAt)} — المعرف:{' '}
+              {isEn ? 'Submitted ' : 'أُرسل في '}
+              {formatCairoDateTime(proof.createdAt, lang)} — {isEn ? 'ID: ' : 'المعرف: '}
               <span dir="ltr">{proof.id}</span>
             </p>
           </div>
@@ -182,13 +222,14 @@ export function ProofTriageView({
           className="btn-secondary text-xs"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${refreshingUrl ? 'animate-spin' : ''}`} />
-          تحديث البيانات ورابط الصورة
+          {isEn ? 'Refresh data & image URL' : 'تحديث البيانات ورابط الصورة'}
         </button>
       </div>
 
       {reasonText && (
         <div className="rounded-md border border-[var(--tone-amber-border)] bg-[var(--tone-amber-bg)] px-4 py-3 text-sm font-semibold text-[var(--tone-amber-fg)]">
-          سبب الحالة: {reasonText}
+          {isEn ? 'Reason: ' : 'سبب الحالة: '}
+          {reasonText}
         </div>
       )}
 
@@ -212,8 +253,10 @@ export function ProofTriageView({
         {/* Receipt Image Panel */}
         <section className="surface-panel flex flex-col overflow-hidden lg:col-span-5">
           <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-4 py-3">
-            <h2 className="text-sm font-bold text-[var(--ink-primary)]">صورة الإيصال</h2>
-            <div className="flex items-center gap-2">
+            <h2 className="text-sm font-bold text-[var(--ink-primary)]">
+              {isEn ? 'Receipt Screenshot' : 'صورة الإيصال'}
+            </h2>
+            <div className="flex items-center gap-2.5">
               {proof.imageUrl && (
                 <a
                   href={proof.imageUrl}
@@ -221,7 +264,7 @@ export function ProofTriageView({
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                 >
-                  <span>تكبير</span>
+                  <span>{isEn ? 'Open full' : 'تكبير'}</span>
                   <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               )}
@@ -231,9 +274,9 @@ export function ProofTriageView({
                   setImgRetried(false);
                   void reloadProofDetail();
                 }}
-                className="text-xs font-semibold text-[var(--ink-secondary)] underline underline-offset-2 hover:text-[var(--ink-primary)]"
+                className="text-xs font-semibold text-[var(--ink-secondary)] underline underline-offset-2 hover:text-[var(--ink-primary)] cursor-pointer"
               >
-                تجديد الرابط
+                {isEn ? 'Refresh URL' : 'تجديد الرابط'}
               </button>
             </div>
           </div>
@@ -242,17 +285,21 @@ export function ProofTriageView({
             {proof.imageUrl && !imgBroken ? (
               <img
                 src={proof.imageUrl}
-                alt="صورة إيصال التحويل"
+                alt={isEn ? 'Transfer receipt screenshot' : 'صورة إيصال التحويل'}
                 onError={() => void handleImageError()}
-                className="max-h-[580px] w-auto max-w-full rounded border border-[var(--border-hairline)] bg-white object-contain"
+                className="max-h-[580px] w-auto max-w-full rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] object-contain"
               />
             ) : (
               <div className="py-12 text-center">
                 <ImageOff className="mx-auto h-10 w-10 text-[var(--ink-muted)]" />
                 <p className="mt-3 text-sm font-semibold text-[var(--ink-secondary)]">
                   {imgBroken
-                    ? 'انتهت صلاحية رابط الصورة المؤقت'
-                    : 'لا توجد صورة مرفقة لهذا الإيصال'}
+                    ? isEn
+                      ? 'Signed image URL expired'
+                      : 'انتهت صلاحية رابط الصورة المؤقت'
+                    : isEn
+                      ? 'No image attached to this proof'
+                      : 'لا توجد صورة مرفقة لهذا الإيصال'}
                 </p>
                 {imgBroken && (
                   <button
@@ -263,14 +310,16 @@ export function ProofTriageView({
                     }}
                     className="btn-secondary mt-3 text-xs"
                   >
-                    إعادة تحميل الصورة
+                    {isEn ? 'Reload image' : 'إعادة تحميل الصورة'}
                   </button>
                 )}
               </div>
             )}
           </div>
           <p className="border-t border-[var(--border-hairline)] px-4 py-2.5 text-[11px] text-[var(--ink-muted)]">
-            روابط صور الإيصالات محمية ومؤقتة لمدة 5 دقائق فقط لحماية بيانات العملاء.
+            {isEn
+              ? 'Receipt URLs are private and expire after 5 minutes to protect customer PII.'
+              : 'روابط صور الإيصالات محمية ومؤقتة لمدة 5 دقائق فقط لحماية بيانات العملاء.'}
           </p>
         </section>
 
@@ -280,13 +329,16 @@ export function ProofTriageView({
           <section className="surface-panel p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
               <h2 className="text-sm font-bold text-[var(--ink-primary)]">
-                البيانات المستخرجة من الإيصال
+                {isEn ? 'Extracted Receipt Fields' : 'البيانات المستخرجة من الإيصال'}
               </h2>
               <div className="flex items-center gap-2">
-                {proof.isForwarded && <TonePill tone="slate">رسالة محوّلة</TonePill>}
+                {proof.isForwarded && (
+                  <TonePill tone="slate">{isEn ? 'Forwarded' : 'رسالة محوّلة'}</TonePill>
+                )}
                 {proof.extractionConfidence !== null && (
                   <TonePill tone={proof.extractionConfidence >= 0.8 ? 'emerald' : 'amber'}>
-                    دقة القراءة: {Math.round(proof.extractionConfidence * 100)}%
+                    {isEn ? 'Confidence: ' : 'دقة القراءة: '}
+                    {Math.round(proof.extractionConfidence * 100)}%
                   </TonePill>
                 )}
               </div>
@@ -294,40 +346,53 @@ export function ProofTriageView({
 
             <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="rounded-md bg-[var(--bg-inset)] p-3">
-                <dt className="text-xs font-semibold text-[var(--ink-muted)]">المبلغ المقروء</dt>
+                <dt className="text-xs font-semibold text-[var(--ink-muted)]">
+                  {isEn ? 'Extracted amount' : 'المبلغ المقروء'}
+                </dt>
                 <dd className="mt-1 text-xl font-bold text-[var(--ink-primary)] tabular-nums">
-                  {formatEgpFromPiasters(proof.extractedAmountPiasters)}
+                  {formatEgpFromPiasters(proof.extractedAmountPiasters, { lang })}
                 </dd>
               </div>
               <div className="rounded-md bg-[var(--bg-inset)] p-3">
-                <dt className="text-xs font-semibold text-[var(--ink-muted)]">وسيلة الدفع</dt>
+                <dt className="text-xs font-semibold text-[var(--ink-muted)]">
+                  {isEn ? 'Payment rail' : 'وسيلة الدفع'}
+                </dt>
                 <dd className="mt-1 text-base font-bold text-[var(--ink-primary)]">
-                  {proof.extractedMethod
-                    ? PAYMENT_METHOD_LABELS[proof.extractedMethod]
-                    : 'غير محدد'}
+                  {getPaymentMethodLabel(proof.extractedMethod, lang)}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs font-semibold text-[var(--ink-muted)]">الرقم المرجعي</dt>
-                <dd dir="ltr" className="mt-0.5 text-sm font-semibold tabular-nums text-right">
+                <dt className="text-xs font-semibold text-[var(--ink-muted)]">
+                  {isEn ? 'Reference ID' : 'الرقم المرجعي'}
+                </dt>
+                <dd dir="ltr" className="mt-0.5 text-sm font-semibold tabular-nums text-start">
                   {proof.extractedRef || '—'}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs font-semibold text-[var(--ink-muted)]">اسم المرسل</dt>
+                <dt className="text-xs font-semibold text-[var(--ink-muted)]">
+                  {isEn ? 'Sender name' : 'اسم المرسل'}
+                </dt>
                 <dd className="mt-0.5 text-sm font-semibold text-[var(--ink-primary)]">
                   {proof.extractedSender || '—'}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs font-semibold text-[var(--ink-muted)]">توقيت التحويل</dt>
+                <dt className="text-xs font-semibold text-[var(--ink-muted)]">
+                  {isEn ? 'Transfer time' : 'توقيت التحويل'}
+                </dt>
                 <dd className="mt-0.5 text-sm text-[var(--ink-secondary)] tabular-nums">
-                  {formatCairoDateTime(proof.extractedTime)}
+                  {formatCairoDateTime(proof.extractedTime, lang)}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs font-semibold text-[var(--ink-muted)]">رقم الرد على واتساب</dt>
-                <dd dir="ltr" className="mt-0.5 text-sm text-[var(--ink-secondary)] tabular-nums text-right">
+                <dt className="text-xs font-semibold text-[var(--ink-muted)]">
+                  {isEn ? 'WhatsApp reply phone' : 'رقم الرد على واتساب'}
+                </dt>
+                <dd
+                  dir="ltr"
+                  className="mt-0.5 text-sm text-[var(--ink-secondary)] tabular-nums text-start"
+                >
                   {proof.replyToPhone || proof.customer?.phone || '—'}
                 </dd>
               </div>
@@ -340,14 +405,16 @@ export function ProofTriageView({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-[var(--ink-secondary)]" />
-                  <h2 className="text-sm font-bold text-[var(--ink-primary)]">تقييم ثقة العميل</h2>
+                  <h2 className="text-sm font-bold text-[var(--ink-primary)]">
+                    {isEn ? 'Buyer Trust Score' : 'تقييم ثقة العميل'}
+                  </h2>
                 </div>
                 <TonePill tone={trustTone}>
                   <span className="tabular-nums">{proof.customer.trustScore} / 100</span>
                 </TonePill>
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-secondary)]">
-                <span>{proof.customer.displayName || 'عميل واتساب'}</span>
+                <span>{proof.customer.displayName || (isEn ? 'WhatsApp buyer' : 'عميل واتساب')}</span>
                 <span dir="ltr" className="tabular-nums">
                   {proof.customer.phone}
                 </span>
@@ -369,60 +436,74 @@ export function ProofTriageView({
 
           {/* Already matched evidence summary */}
           {proof.match && (
-            <section className="surface-panel border-[var(--tone-emerald-border)] bg-[var(--tone-emerald-bg)]/40 p-5">
+            <section className="surface-panel border-[var(--tone-emerald-border)] bg-[var(--tone-emerald-bg)] p-5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-[var(--tone-emerald-fg)]">
                   <CheckCircle2 className="h-4 w-4" />
-                  <h2 className="text-sm font-bold">تم ربط الإيصال بتحويل بنكي</h2>
+                  <h2 className="text-sm font-bold">
+                    {isEn ? 'Linked Transfer Evidence' : 'تم ربط الإيصال بتحويل بنكي'}
+                  </h2>
                 </div>
-                <TonePill tone="emerald">درجة المطابقة: {proof.match.score}%</TonePill>
+                <TonePill tone="emerald">
+                  {isEn ? `Match score: ${proof.match.score}%` : `درجة المطابقة: ${proof.match.score}%`}
+                </TonePill>
               </div>
 
               <div className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                 <div>
-                  <span className="text-[var(--ink-muted)]">المبلغ في الإشعار: </span>
+                  <span className="text-[var(--ink-muted)]">
+                    {isEn ? 'Alert amount: ' : 'المبلغ في الإشعار: '}
+                  </span>
                   <strong className="tabular-nums">
-                    {formatEgpFromPiasters(proof.match.evidence.parsedAmountPiasters)}
+                    {formatEgpFromPiasters(proof.match.evidence.parsedAmountPiasters, { lang })}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-[var(--ink-muted)]">المرجع: </span>
+                  <span className="text-[var(--ink-muted)]">
+                    {isEn ? 'Reference: ' : 'المرجع: '}
+                  </span>
                   <strong dir="ltr" className="tabular-nums">
                     {proof.match.evidence.parsedRef || '—'}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-[var(--ink-muted)]">المصدر: </span>
-                  <strong>{EVIDENCE_SOURCE_LABELS[proof.match.evidence.source]}</strong>
+                  <span className="text-[var(--ink-muted)]">
+                    {isEn ? 'Source: ' : 'المصدر: '}
+                  </span>
+                  <strong>{getEvidenceSourceLabel(proof.match.evidence.source, lang)}</strong>
                 </div>
                 <div>
-                  <span className="text-[var(--ink-muted)]">قرار بواسطة: </span>
-                  <strong>{proof.match.decidedBy}</strong>
+                  <span className="text-[var(--ink-muted)]">
+                    {isEn ? 'Decided by: ' : 'قرار بواسطة: '}
+                  </span>
+                  <strong>{getRoleLabel(proof.match.decidedBy, lang)}</strong>
                 </div>
               </div>
               {proof.match.evidence.rawText && (
-                <p className="mt-3 rounded border border-[var(--border-hairline)] bg-white p-3 text-xs leading-6 text-[var(--ink-secondary)]">
+                <p className="mt-3 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 text-xs leading-6 text-[var(--ink-secondary)]">
                   {proof.match.evidence.rawText}
                 </p>
               )}
               {proof.match.note && (
                 <p className="mt-2 text-xs font-medium text-[var(--ink-primary)]">
-                  ملاحظة المراجع: {proof.match.note}
+                  {isEn ? 'Reviewer note: ' : 'ملاحظة المراجع: '}
+                  {proof.match.note}
                 </p>
               )}
             </section>
           )}
 
           {/* Manual Triage Controls */}
-          {canDecide ? (
-            <section className="surface-panel p-5 space-y-5">
+          {canDecide && (
+            <section className="surface-panel space-y-5 p-5">
               <div>
                 <h2 className="text-sm font-bold text-[var(--ink-primary)]">
-                  قرار المراجعة وربط إشعار التحويل
+                  {isEn ? 'Manual Decision & Evidence Linking' : 'قرار المراجعة وربط إشعار التحويل'}
                 </h2>
                 <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-                  اختر إشعار تحويل غير مرتبط لمطابقته مع هذا الإيصال، أو أكّد يدوياً بعد التحقق من
-                  حسابك.
+                  {isEn
+                    ? 'Select an unclaimed transfer alert to link with this proof, or confirm manually after verifying your account.'
+                    : 'اختر إشعار تحويل غير مرتبط لمطابقته مع هذا الإيصال، أو أكّد يدوياً بعد التحقق من حسابك.'}
                 </p>
               </div>
 
@@ -430,7 +511,9 @@ export function ProofTriageView({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[var(--ink-secondary)]">
-                    إشعارات تحويل غير مرتبطة ({candidates.length})
+                    {isEn
+                      ? `Unclaimed transfer alerts (${candidates.length})`
+                      : `إشعارات تحويل غير مرتبطة (${candidates.length})`}
                   </span>
                   {selectedEvidenceId && (
                     <button
@@ -439,26 +522,26 @@ export function ProofTriageView({
                         setSelectedEvidenceId('');
                         setManualEgp('');
                       }}
-                      className="text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                      className="text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer"
                     >
-                      إلغاء الاختيار
+                      {isEn ? 'Clear selection' : 'إلغاء الاختيار'}
                     </button>
                   )}
                 </div>
 
                 {candidates.length === 0 ? (
                   <div className="rounded-md border border-dashed border-[var(--border-strong)] bg-[var(--bg-inset)] p-4 text-xs text-[var(--ink-muted)]">
-                    لا توجد إشعارات تحويل غير مرتبطة حالياً. يمكنك{' '}
+                    {isEn ? 'No unclaimed transfer alerts right now. You can ' : 'لا توجد إشعارات تحويل غير مرتبطة حالياً. يمكنك '}
                     <Link
                       href="/evidence"
                       className="font-semibold text-[var(--ink-primary)] underline underline-offset-2"
                     >
-                      لصق رسالة البنك يدوياً
+                      {isEn ? 'paste a bank SMS manually' : 'لصق رسالة البنك يدوياً'}
                     </Link>{' '}
-                    أو التأكيد اليدوي المباشر أدناه.
+                    {isEn ? 'or confirm directly below.' : 'أو التأكيد اليدوي المباشر أدناه.'}
                   </div>
                 ) : (
-                  <div className="max-h-[280px] space-y-2 overflow-y-auto pl-1">
+                  <div className="max-h-[280px] space-y-2 overflow-y-auto pe-1">
                     {candidates.map((cand) => {
                       const selected = selectedEvidenceId === cand.id;
                       const isUnparsed = cand.parsedAmountPiasters === null;
@@ -475,7 +558,7 @@ export function ProofTriageView({
                             setSelectedEvidenceId(selected ? '' : cand.id);
                             setManualEgp('');
                           }}
-                          className={`w-full rounded-md border p-3 text-right transition-colors ${
+                          className={`w-full rounded-md border p-3 text-start transition-colors cursor-pointer ${
                             selected
                               ? 'border-[var(--ink-primary)] bg-[var(--bg-subtle)]'
                               : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
@@ -486,25 +569,40 @@ export function ProofTriageView({
                               <Link2 className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
                               <span className="font-bold text-[var(--ink-primary)] tabular-nums">
                                 {isUnparsed
-                                  ? 'رسالة غير مقروءة المبلغ'
-                                  : formatEgpFromPiasters(cand.parsedAmountPiasters)}
+                                  ? isEn
+                                    ? 'Unparsed alert amount'
+                                    : 'رسالة غير مقروءة المبلغ'
+                                  : formatEgpFromPiasters(cand.parsedAmountPiasters, { lang })}
                               </span>
-                              {exactAmountMatch && <TonePill tone="emerald">نفس المبلغ</TonePill>}
-                              {isUnparsed && <TonePill tone="amber">أدخل المبلغ يدوياً</TonePill>}
+                              {exactAmountMatch && (
+                                <TonePill tone="emerald">
+                                  {isEn ? 'Exact amount' : 'نفس المبلغ'}
+                                </TonePill>
+                              )}
+                              {isUnparsed && (
+                                <TonePill tone="amber">
+                                  {isEn ? 'Enter amount' : 'أدخل المبلغ يدوياً'}
+                                </TonePill>
+                              )}
                             </div>
                             <span className="text-[11px] text-[var(--ink-muted)] tabular-nums">
-                              {formatCairoDateTime(cand.receivedAt)}
+                              {formatCairoDateTime(cand.receivedAt, lang)}
                             </span>
                           </div>
 
                           <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--ink-secondary)]">
-                            <span>{EVIDENCE_SOURCE_LABELS[cand.source]}</span>
+                            <span>{getEvidenceSourceLabel(cand.source, lang)}</span>
                             {cand.parsedRef && (
                               <span dir="ltr" className="tabular-nums">
                                 #{cand.parsedRef}
                               </span>
                             )}
-                            {cand.parsedSender && <span>المرسل: {cand.parsedSender}</span>}
+                            {cand.parsedSender && (
+                              <span>
+                                {isEn ? 'Sender: ' : 'المرسل: '}
+                                {cand.parsedSender}
+                              </span>
+                            )}
                           </div>
 
                           {cand.rawText && (
@@ -526,7 +624,9 @@ export function ProofTriageView({
                     htmlFor="manualEgp"
                     className="block text-xs font-bold text-[var(--tone-amber-fg)]"
                   >
-                    مبلغ التحويل الفعلي بالجنيه (مطلوب لربط الرسالة غير المقروءة)
+                    {isEn
+                      ? 'Actual transfer amount in EGP (required to link unparsed SMS)'
+                      : 'مبلغ التحويل الفعلي بالجنيه (مطلوب لربط الرسالة غير المقروءة)'}
                   </label>
                   <input
                     id="manualEgp"
@@ -535,7 +635,7 @@ export function ProofTriageView({
                     dir="ltr"
                     value={manualEgp}
                     onChange={(e) => setManualEgp(e.target.value)}
-                    placeholder="مثال: 750.00"
+                    placeholder="750.00"
                     className="field-input mt-2 max-w-xs text-left tabular-nums"
                   />
                 </div>
@@ -547,7 +647,7 @@ export function ProofTriageView({
                   htmlFor="triageNote"
                   className="mb-1.5 block text-xs font-semibold text-[var(--ink-secondary)]"
                 >
-                  ملاحظة داخلية (اختياري)
+                  {isEn ? 'Internal note (optional)' : 'ملاحظة داخلية (اختياري)'}
                 </label>
                 <input
                   id="triageNote"
@@ -555,7 +655,11 @@ export function ProofTriageView({
                   maxLength={300}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="مثال: تم التأكد من كشف حساب إنستاباي"
+                  placeholder={
+                    isEn
+                      ? 'e.g. Verified in InstaPay statement'
+                      : 'مثال: تم التأكد من كشف حساب إنستاباي'
+                  }
                   className="field-input"
                 />
               </div>
@@ -570,7 +674,11 @@ export function ProofTriageView({
                     className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--tone-crimson-fg)]"
                   />
                   <AlertOctagon className="h-4 w-4" />
-                  <span>تسجيل الإيصال كمزوّر / احتيال عند الرفض</span>
+                  <span>
+                    {isEn
+                      ? 'Flag as forged / fraudulent on rejection'
+                      : 'تسجيل الإيصال كمزوّر / احتيال عند الرفض'}
+                  </span>
                 </label>
 
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -581,7 +689,15 @@ export function ProofTriageView({
                     className="btn-danger"
                   >
                     <XCircle className="h-4 w-4" />
-                    <span>{submitting === 'reject' ? 'جاري الرفض...' : 'رفض الإيصال'}</span>
+                    <span>
+                      {submitting === 'reject'
+                        ? isEn
+                          ? 'Rejecting...'
+                          : 'جاري الرفض...'
+                        : isEn
+                          ? 'Reject proof'
+                          : 'رفض الإيصال'}
+                    </span>
                   </button>
 
                   <button
@@ -593,21 +709,21 @@ export function ProofTriageView({
                     <CheckCircle2 className="h-4 w-4" />
                     <span>
                       {submitting === 'confirm'
-                        ? 'جاري التأكيد...'
+                        ? isEn
+                          ? 'Confirming...'
+                          : 'جاري التأكيد...'
                         : selectedEvidenceId
-                          ? 'ربط وتأكيد الإيصال'
-                          : 'تأكيد يدوي'}
+                          ? isEn
+                            ? 'Link & confirm'
+                            : 'ربط وتأكيد الإيصال'
+                          : isEn
+                            ? 'Confirm manually'
+                            : 'تأكيد يدوي'}
                     </span>
                   </button>
                 </div>
               </div>
             </section>
-          ) : (
-            memberRole === 'VIEWER' && (
-              <div className="surface-panel p-4 text-xs text-[var(--ink-secondary)]">
-                حسابك بصلاحية <strong>مشاهد</strong> فقط — التأكيد أو الرفض متاح للمالك أو المراجع.
-              </div>
-            )
           )}
         </div>
       </div>

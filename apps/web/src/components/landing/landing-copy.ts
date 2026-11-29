@@ -274,7 +274,7 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
         },
         {
           title: 'صلاحيات فريق وسجل تدقيق',
-          body: 'وزّع الصلاحيات بين المالك والمراجع والمشاهد، مع تسجيل كل قرار تأكيد أو رفض في سجل غير قابل للتعديل.',
+          body: 'وزّع الصلاحيات بين المالك والمراجع، مع تسجيل كل قرار تأكيد أو رفض في سجل غير قابل للتعديل.',
         },
       ],
       reportEyebrow: 'فحص أمان الإيصال',
@@ -350,7 +350,7 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
             '2,400 عملية قراءة صور بالذكاء الاصطناعي',
             '800 تحليل احتياطي للرسائل النصية',
             '1,600 تنبيه قالب واتساب',
-            'صلاحيات فريق كاملة (مالك، مراجع، مشاهد)',
+            'صلاحيات فريق كاملة (مالك ومراجع)',
           ],
         },
         {
@@ -528,7 +528,7 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
         },
         {
           title: 'Team RBAC & immutable audit log',
-          body: 'Assign Owner, Moderator, or Viewer roles with every manual override permanently recorded in an append-only audit log.',
+          body: 'Assign Owner and Moderator roles with every manual override permanently recorded in an append-only audit log.',
         },
       ],
       reportEyebrow: 'Receipt integrity check',
@@ -604,7 +604,7 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
             '2,400 AI Vision extractions',
             '800 LLM fallback SMS parses',
             '1,600 WhatsApp template alerts',
-            'Full team RBAC (Owner, Moderator, Viewer)',
+            'Full team RBAC (Owner & Moderator)',
           ],
         },
         {

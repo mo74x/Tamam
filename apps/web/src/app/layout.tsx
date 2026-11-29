@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Cairo } from 'next/font/google';
+import { UiPreferencesProvider } from '@/components/ui-preferences-provider';
 import './globals.css';
 
 const cairo = Cairo({
@@ -25,8 +26,8 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="ar" dir="rtl" className={cairo.variable}>
-      <body className="min-h-screen bg-[var(--bg-canvas)] font-sans text-[var(--ink-primary)] antialiased selection:bg-[var(--ink-primary)] selection:text-white">
-        {children}
+      <body className="min-h-screen bg-[var(--bg-canvas)] font-sans text-[var(--ink-primary)] antialiased selection:bg-[var(--ink-primary)] selection:text-[var(--bg-canvas)]">
+        <UiPreferencesProvider>{children}</UiPreferencesProvider>
       </body>
     </html>
   );

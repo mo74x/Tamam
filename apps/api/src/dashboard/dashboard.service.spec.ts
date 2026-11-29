@@ -8,6 +8,7 @@ describe('DashboardService', () => {
       proof: { findMany: vi.fn(), findFirst: vi.fn() },
       evidence: { findMany: vi.fn(), updateMany: vi.fn() },
       device: { findMany: vi.fn().mockResolvedValue([]) },
+      auditLog: { findMany: vi.fn() },
       $queryRaw: vi.fn().mockResolvedValue([]),
     };
     const storage = {
@@ -177,5 +178,56 @@ describe('DashboardService', () => {
     expect(evidenceService.enqueueEvidence).toHaveBeenCalledWith(
       expect.objectContaining({ source: EvidenceSource.MANUAL_PASTE }),
     );
+  });
+
+  it('lists owner audit logs with optional entityType filter and cursor pagination', async () => {
+    const { service, prisma } = makeDeps();
+    const t1 = new Date('2026-11-29T10:00:00.000Z');
+    const t2 = new Date('2026-11-29T09:30:00.000Z');
+
+    prisma.auditLog.findMany.mockResolvedValueOnce([
+      {
+        id: 'a1',
+        sellerId: 's1',
+        entityType: 'PROOF',
+        entityId: 'p1',
+        action: 'MANUAL_OVERRIDE_CONFIRM',
+        actorType: 'OWNER',
+        actorId: 'm1',
+        payload: { note: 'verified' },
+        createdAt: t1,
+      },
+      {
+        id: 'a2',
+        sellerId: 's1',
+        entityType: 'PROOF',
+        entityId: 'p2',
+        action: 'PROOF_AUTO_CONFIRMED',
+        actorType: 'SYSTEM',
+        actorId: null,
+        payload: {},
+        createdAt: t2,
+      },
+    ]);
+
+    const res = await service.listAuditLogs('s1', { entityType: 'PROOF', limit: 1 });
+    expect(prisma.auditLog.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ sellerId: 's1', entityType: 'PROOF' }),
+        take: 2,
+      }),
+    );
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0]).toEqual({
+      id: 'a1',
+      entityType: 'PROOF',
+      entityId: 'p1',
+      action: 'MANUAL_OVERRIDE_CONFIRM',
+      actorType: 'OWNER',
+      actorId: 'm1',
+      payload: { note: 'verified' },
+      createdAt: t1.toISOString(),
+    });
+    expect(res.nextCursor).toBe(`${t1.toISOString()}_a1`);
   });
 });

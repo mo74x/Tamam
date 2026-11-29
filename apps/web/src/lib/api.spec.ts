@@ -7,10 +7,16 @@ import {
   serverApiRequest,
 } from './api';
 import {
+  AUDIT_ACTION_LABELS_AR,
+  AUDIT_ACTION_LABELS_EN,
   egpToPiastersString,
+  EVIDENCE_SOURCE_LABELS,
+  EVIDENCE_SOURCE_LABELS_EN,
   formatEgpFromPiasters,
   isDeviceOnline,
   normalizeDigits,
+  ROLE_LABELS,
+  ROLE_LABELS_EN,
 } from './format';
 
 describe('format helpers', () => {
@@ -49,6 +55,27 @@ describe('format helpers', () => {
     expect(isDeviceOnline('2026-11-29T09:10:00.000Z', false, now)).toBe(false);
     expect(isDeviceOnline('2026-11-29T09:59:00.000Z', true, now)).toBe(false);
     expect(isDeviceOnline(null, false, now)).toBe(false);
+  });
+
+  it('aligns EvidenceSource, MemberRole, English currency, and AuditLog labels with Prisma enums', () => {
+    expect(Object.keys(EVIDENCE_SOURCE_LABELS).sort()).toEqual([
+      'ANDROID_NOTIF',
+      'EMAIL',
+      'MANUAL_PASTE',
+      'SMS_FORWARD',
+    ]);
+    expect(Object.keys(EVIDENCE_SOURCE_LABELS_EN).sort()).toEqual([
+      'ANDROID_NOTIF',
+      'EMAIL',
+      'MANUAL_PASTE',
+      'SMS_FORWARD',
+    ]);
+    expect(Object.keys(ROLE_LABELS).sort()).toEqual(['MODERATOR', 'OWNER']);
+    expect(Object.keys(ROLE_LABELS_EN).sort()).toEqual(['MODERATOR', 'OWNER']);
+    expect(formatEgpFromPiasters('125050', { lang: 'en' })).toBe('1,250.50 EGP');
+    expect(formatEgpFromPiasters(null, { lang: 'en' })).toBe('Unspecified');
+    expect(AUDIT_ACTION_LABELS_AR.MANUAL_OVERRIDE_CONFIRM).toBeTruthy();
+    expect(AUDIT_ACTION_LABELS_EN.MANUAL_OVERRIDE_CONFIRM).toBeTruthy();
   });
 });
 

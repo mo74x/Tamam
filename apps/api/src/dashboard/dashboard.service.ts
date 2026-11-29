@@ -395,4 +395,48 @@ export class DashboardService {
       devices,
     };
   }
+
+  async listAuditLogs(
+    sellerId: string,
+    query: { entityType?: string; cursor?: string; limit?: number },
+  ) {
+    const take = Math.min(Math.max(1, query.limit ?? 20), 50);
+    const parsedCursor = decodeCursor(query.cursor);
+
+    const rows = await this.prisma.auditLog.findMany({
+      where: {
+        sellerId,
+        ...(query.entityType ? { entityType: query.entityType } : {}),
+        ...(parsedCursor
+          ? {
+              OR: [
+                { createdAt: { lt: parsedCursor.createdAt } },
+                { createdAt: parsedCursor.createdAt, id: { lt: parsedCursor.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: take + 1,
+    });
+
+    const hasMore = rows.length > take;
+    const slice = hasMore ? rows.slice(0, take) : rows;
+    const last = slice[slice.length - 1];
+    const nextCursor = hasMore && last ? `${last.createdAt.toISOString()}_${last.id}` : null;
+
+    return {
+      items: slice.map((a) => ({
+        id: a.id,
+        entityType: a.entityType,
+        entityId: a.entityId,
+        action: a.action,
+        actorType: a.actorType,
+        actorId: a.actorId,
+        payload: a.payload,
+        createdAt: a.createdAt.toISOString(),
+      })),
+      nextCursor,
+    };
+  }
 }

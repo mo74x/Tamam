@@ -1,7 +1,12 @@
 import Link from 'next/link';
 import { SettingsView } from '@/components/settings-view';
 import { getServerSession, serverApiFetch } from '@/lib/api-server';
-import type { BillingUsageResponse, SellerSettings, TeamMemberItem } from '@/lib/types';
+import type {
+  AuditLogListResponse,
+  BillingUsageResponse,
+  SellerSettings,
+  TeamMemberItem,
+} from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,10 +29,14 @@ export default async function SettingsPage() {
     );
   }
 
-  const [settings, team, usage] = await Promise.all([
+  const [settings, team, usage, auditLogs] = await Promise.all([
     serverApiFetch<SellerSettings>('/settings'),
     serverApiFetch<TeamMemberItem[]>('/team'),
     serverApiFetch<BillingUsageResponse>('/billing/usage').catch(() => null),
+    serverApiFetch<AuditLogListResponse>('/audit-logs?limit=20').catch(() => ({
+      items: [],
+      nextCursor: null,
+    })),
   ]);
 
   return (
@@ -35,6 +44,7 @@ export default async function SettingsPage() {
       initialSettings={settings}
       initialTeam={team}
       initialUsage={usage}
+      initialAuditLogs={auditLogs}
       currentMemberId={member.id}
     />
   );

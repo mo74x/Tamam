@@ -20,70 +20,19 @@ import {
   X,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useUiPreferences } from '@/components/ui-preferences-provider';
 import { HeroReconciler } from './hero-reconciler';
-import { LANDING_COPY, type LandingLang } from './landing-copy';
+import { LANDING_COPY } from './landing-copy';
 import { TamamLogoBackdrop } from './tamam-logo-backdrop';
 
 const FRAUD_ICONS = [Fingerprint, ShieldCheck, Lock, Users] as const;
 
 export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
-  const [lang, setLang] = useState<LandingLang>('ar');
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const { lang, isDark, toggleLang, toggleTheme } = useUiPreferences();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // Restore saved preferences or optional query parameters (?lang=en&theme=dark)
-  useEffect(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const qLang = params.get('lang');
-      const qTheme = params.get('theme');
-
-      const storedLang = window.localStorage.getItem('tamam_landing_lang');
-      const storedTheme = window.localStorage.getItem('tamam_landing_theme');
-
-      if (qLang === 'en' || qLang === 'ar') {
-        setLang(qLang);
-      } else if (storedLang === 'en' || storedLang === 'ar') {
-        setLang(storedLang);
-      }
-
-      if (qTheme === 'dark' || qTheme === 'light') {
-        setTheme(qTheme);
-      } else if (storedTheme === 'dark' || storedTheme === 'light') {
-        setTheme(storedTheme);
-      }
-    } catch {
-      // Ignore storage access restrictions
-    }
-  }, []);
-
-  function toggleLang() {
-    setLang((prev) => {
-      const next: LandingLang = prev === 'ar' ? 'en' : 'ar';
-      try {
-        window.localStorage.setItem('tamam_landing_lang', next);
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  }
-
-  function toggleTheme() {
-    setTheme((prev) => {
-      const next = prev === 'dark' ? 'light' : 'dark';
-      try {
-        window.localStorage.setItem('tamam_landing_theme', next);
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  }
-
   const copy = LANDING_COPY[lang];
-  const isDark = theme === 'dark';
   const isRtl = copy.dir === 'rtl';
 
   const primaryHref = isAuthenticated ? '/' : '/login';

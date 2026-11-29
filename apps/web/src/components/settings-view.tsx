@@ -4,8 +4,10 @@ import {
   BarChart3,
   Check,
   Copy,
+  History,
   KeyRound,
   MessageCircle,
+  RefreshCw,
   Save,
   SlidersHorizontal,
   Trash2,
@@ -14,21 +16,42 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { TonePill } from '@/components/status-badge';
+import { useUiPreferences } from '@/components/ui-preferences-provider';
 import { ApiError, clientApi } from '@/lib/api';
 import {
   DEFAULT_AR_TEMPLATES,
+  formatCairoDateTime,
+  getAuditActionLabel,
+  getAuditEntityLabel,
+  getPlanLabel,
+  getRoleLabel,
   normalizeDigits,
-  PLAN_LABELS,
-  ROLE_LABELS,
   TEMPLATE_FIELDS,
 } from '@/lib/format';
 import type {
+  AuditEntityType,
+  AuditLogItem,
+  AuditLogListResponse,
   BillingUsageResponse,
   MemberRole,
   SellerReplyTemplates,
   SellerSettings,
   TeamMemberItem,
 } from '@/lib/types';
+
+const AUDIT_ENTITY_FILTERS: Array<{
+  value: AuditEntityType | '';
+  labelAr: string;
+  labelEn: string;
+}> = [
+  { value: '', labelAr: 'الكل', labelEn: 'All' },
+  { value: 'PROOF', labelAr: 'الإيصالات', labelEn: 'Proofs' },
+  { value: 'EVIDENCE', labelAr: 'الإشعارات', labelEn: 'Evidence' },
+  { value: 'TEAM_MEMBER', labelAr: 'الفريق', labelEn: 'Team' },
+  { value: 'SELLER', labelAr: 'المتجر', labelEn: 'Store' },
+  { value: 'DEVICE', labelAr: 'الأجهزة', labelEn: 'Devices' },
+  { value: 'BILLING', labelAr: 'الباقة', labelEn: 'Billing' },
+];
 
 function UsageBar({
   label,
@@ -66,13 +89,18 @@ export function SettingsView({
   initialSettings,
   initialTeam,
   initialUsage,
+  initialAuditLogs,
   currentMemberId,
 }: {
   initialSettings: SellerSettings;
   initialTeam: TeamMemberItem[];
   initialUsage: BillingUsageResponse | null;
+  initialAuditLogs: AuditLogListResponse;
   currentMemberId: string;
 }) {
+  const { lang } = useUiPreferences();
+  const isEn = lang === 'en';
+
   // General & matching windows state
   const [businessName, setBusinessName] = useState(initialSettings.businessName);
   const [beforeMinutes, setBeforeMinutes] = useState(
@@ -111,6 +139,13 @@ export function SettingsView({
   const [newRole, setNewRole] = useState<MemberRole>('MODERATOR');
   const [addingMember, setAddingMember] = useState(false);
 
+  // Audit Log state
+  const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>(initialAuditLogs.items);
+  const [auditCursor, setAuditCursor] = useState<string | null>(initialAuditLogs.nextCursor);
+  const [auditFilter, setAuditFilter] = useState<AuditEntityType | ''>('');
+  const [loadingAudit, setLoadingAudit] = useState(false);
+  const [loadingMoreAudit, setLoadingMoreAudit] = useState(false);
+
   const [error, setError] = useState<string | null>(null);
 
   async function handleSaveSettings(e: React.FormEvent) {
@@ -127,9 +162,17 @@ export function SettingsView({
         retentionDays: Math.max(7, Math.min(90, retentionDays)),
         replyTemplates: templates,
       });
-      setSettingsSaved('تم حفظ الإعدادات وقوالب الردود بنجاح.');
+      setSettingsSaved(
+        isEn ? 'Settings and reply templates saved.' : 'تم حفظ الإعدادات وقوالب الردود بنجاح.',
+      );
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذر حفظ الإعدادات');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : isEn
+            ? 'Could not save settings.'
+            : 'تعذر حفظ الإعدادات',
+      );
     } finally {
       setSavingSettings(false);
     }
@@ -143,7 +186,13 @@ export function SettingsView({
       setRotatedSecret(res.secret);
       setCopiedSecret(false);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذر تدوير مفتاح استقبال الإشعارات');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : isEn
+            ? 'Could not rotate evidence webhook secret.'
+            : 'تعذر تدوير مفتاح استقبال الإشعارات',
+      );
     } finally {
       setRotatingSecret(false);
     }
@@ -163,7 +212,11 @@ export function SettingsView({
     setError(null);
     const cleanedPhone = normalizeDigits(newPhone).trim();
     if (newName.trim().length < 2 || cleanedPhone.length < 8) {
-      setError('أدخل اسم العضو ورقم الموبايل بشكل صحيح');
+      setError(
+        isEn
+          ? 'Enter a valid team member name and phone number.'
+          : 'أدخل اسم العضو ورقم الموبايل بشكل صحيح',
+      );
       return;
     }
 
@@ -182,7 +235,13 @@ export function SettingsView({
       setNewPhone('');
       setNewRole('MODERATOR');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذر إضافة عضو الفريق');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : isEn
+            ? 'Could not add team member.'
+            : 'تعذر إضافة عضو الفريق',
+      );
     } finally {
       setAddingMember(false);
     }
@@ -194,7 +253,61 @@ export function SettingsView({
       await clientApi.removeTeamMember(memberId);
       setTeam((prev) => prev.filter((m) => m.id !== memberId));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذر إيقاف صلاحية العضو');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : isEn
+            ? 'Could not deactivate team member.'
+            : 'تعذر إيقاف صلاحية العضو',
+      );
+    }
+  }
+
+  async function fetchAuditLogs(entityType: AuditEntityType | '') {
+    setLoadingAudit(true);
+    setError(null);
+    try {
+      const res = await clientApi.listAuditLogs({
+        entityType: entityType || undefined,
+        limit: 20,
+      });
+      setAuditLogs(res.items);
+      setAuditCursor(res.nextCursor);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : isEn
+            ? 'Could not load audit log.'
+            : 'تعذر تحميل سجل التدقيق',
+      );
+    } finally {
+      setLoadingAudit(false);
+    }
+  }
+
+  async function handleLoadMoreAudit() {
+    if (!auditCursor || loadingMoreAudit) return;
+    setLoadingMoreAudit(true);
+    setError(null);
+    try {
+      const res = await clientApi.listAuditLogs({
+        entityType: auditFilter || undefined,
+        cursor: auditCursor,
+        limit: 20,
+      });
+      setAuditLogs((prev) => [...prev, ...res.items]);
+      setAuditCursor(res.nextCursor);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : isEn
+            ? 'Could not load more audit entries.'
+            : 'تعذر تحميل المزيد من سجل التدقيق',
+      );
+    } finally {
+      setLoadingMoreAudit(false);
     }
   }
 
@@ -202,11 +315,12 @@ export function SettingsView({
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-[var(--ink-primary)]">
-          الإعدادات والفريق والاستهلاك
+          {isEn ? 'Settings, Team, Usage & Audit Log' : 'الإعدادات والفريق والاستهلاك وسجل التدقيق'}
         </h1>
         <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-          تحكّم في نوافذ المطابقة الزمنية، رسائل الرد على واتساب، صلاحيات الفريق، ومتابعة باقتك
-          الشهرية.
+          {isEn
+            ? 'Configure match windows, WhatsApp reply templates, Owner/Moderator access, monthly quotas, and inspect the append-only audit trail.'
+            : 'تحكّم في نوافذ المطابقة الزمنية، رسائل الرد على واتساب، صلاحيات الفريق، متابعة باقتك الشهرية، ومراجعة سجل التدقيق.'}
         </p>
       </div>
 
@@ -227,17 +341,20 @@ export function SettingsView({
 
       {/* 1. Billing & Monthly Usage */}
       {initialUsage && (
-        <section className="surface-panel p-5 space-y-4">
+        <section className="surface-panel space-y-4 p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
             <div className="flex items-center gap-2">
               <BarChart3 className="h-4 w-4 text-[var(--ink-primary)]" />
               <h2 className="text-base font-bold text-[var(--ink-primary)]">
-                الاستهلاك الشهري والباقة
+                {isEn ? 'Monthly Plan & Quotas' : 'الاستهلاك الشهري والباقة'}
               </h2>
             </div>
             <div className="flex items-center gap-2">
-              <TonePill tone="slate">{PLAN_LABELS[initialUsage.plan]}</TonePill>
-              <span dir="ltr" className="text-xs font-semibold text-[var(--ink-muted)] tabular-nums">
+              <TonePill tone="slate">{getPlanLabel(initialUsage.plan, lang)}</TonePill>
+              <span
+                dir="ltr"
+                className="text-xs font-semibold text-[var(--ink-muted)] tabular-nums"
+              >
                 {initialUsage.monthKey}
               </span>
             </div>
@@ -245,22 +362,22 @@ export function SettingsView({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <UsageBar
-              label="الإيصالات الشهرية"
+              label={isEn ? 'Monthly proofs' : 'الإيصالات الشهرية'}
               used={initialUsage.usage.proofCount}
               limit={initialUsage.limits.proofs}
             />
             <UsageBar
-              label="قراءة الصور (Vision)"
+              label={isEn ? 'AI Vision calls' : 'قراءة الصور (Vision)'}
               used={initialUsage.usage.visionCalls}
               limit={initialUsage.limits.visionCalls}
             />
             <UsageBar
-              label="تحليل رسائل احتياطي (LLM)"
+              label={isEn ? 'LLM fallback parses' : 'تحليل رسائل احتياطي (LLM)'}
               used={initialUsage.usage.llmFallbackCalls}
               limit={initialUsage.limits.llmFallbackCalls}
             />
             <UsageBar
-              label="تنبيهات قوالب واتساب"
+              label={isEn ? 'WhatsApp template alerts' : 'تنبيهات قوالب واتساب'}
               used={initialUsage.usage.templateAlertsSent}
               limit={initialUsage.limits.templateAlerts}
             />
@@ -268,15 +385,21 @@ export function SettingsView({
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
             <span className="tabular-nums">
-              التكلفة التقديرية لقراءة الصور هذا الشهر:{' '}
+              {isEn
+                ? 'Estimated Vision cost this month: '
+                : 'التكلفة التقديرية لقراءة الصور هذا الشهر: '}
               <strong dir="ltr" className="text-[var(--ink-primary)]">
                 ${(initialUsage.usage.visionCostMicroUsd / 1_000_000).toFixed(4)}
               </strong>
             </span>
             {initialUsage.usage.quotaAlertSent ? (
-              <TonePill tone="crimson">تم الوصول للحد الشهري</TonePill>
+              <TonePill tone="crimson">
+                {isEn ? 'Monthly limit reached' : 'تم الوصول للحد الشهري'}
+              </TonePill>
             ) : initialUsage.usage.quotaWarningSent ? (
-              <TonePill tone="amber">تم تجاوز 80% من الباقة</TonePill>
+              <TonePill tone="amber">
+                {isEn ? 'Above 80% of monthly quota' : 'تم تجاوز 80% من الباقة'}
+              </TonePill>
             ) : null}
           </div>
         </section>
@@ -284,11 +407,11 @@ export function SettingsView({
 
       {/* 2. Store Settings, Windows & Arabic Reply Templates */}
       <form onSubmit={handleSaveSettings} className="space-y-6">
-        <section className="surface-panel p-5 space-y-4">
+        <section className="surface-panel space-y-4 p-5">
           <div className="flex items-center gap-2 border-b border-[var(--border-hairline)] pb-3">
             <SlidersHorizontal className="h-4 w-4 text-[var(--ink-primary)]" />
             <h2 className="text-base font-bold text-[var(--ink-primary)]">
-              إعدادات المتجر ونوافذ المطابقة
+              {isEn ? 'Store Settings & Match Windows' : 'إعدادات المتجر ونوافذ المطابقة'}
             </h2>
           </div>
 
@@ -298,7 +421,7 @@ export function SettingsView({
                 htmlFor="settingsBusinessName"
                 className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]"
               >
-                اسم المتجر
+                {isEn ? 'Store name' : 'اسم المتجر'}
               </label>
               <input
                 id="settingsBusinessName"
@@ -317,7 +440,9 @@ export function SettingsView({
                 htmlFor="beforeMinutes"
                 className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]"
               >
-                نافذة المطابقة قبل الإيصال (دقيقة)
+                {isEn
+                  ? 'Match window before proof (minutes)'
+                  : 'نافذة المطابقة قبل الإيصال (دقيقة)'}
               </label>
               <input
                 id="beforeMinutes"
@@ -336,7 +461,9 @@ export function SettingsView({
                 htmlFor="afterMinutes"
                 className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]"
               >
-                نافذة الانتظار بعد الإيصال (دقيقة)
+                {isEn
+                  ? 'Waiting window after proof (minutes)'
+                  : 'نافذة الانتظار بعد الإيصال (دقيقة)'}
               </label>
               <input
                 id="afterMinutes"
@@ -355,7 +482,7 @@ export function SettingsView({
                 htmlFor="debounceSeconds"
                 className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]"
               >
-                مهلة تأخير رد الانتظار (ثانية)
+                {isEn ? 'Waiting reply debounce (seconds)' : 'مهلة تأخير رد الانتظار (ثانية)'}
               </label>
               <input
                 id="debounceSeconds"
@@ -374,7 +501,9 @@ export function SettingsView({
                 htmlFor="retentionDays"
                 className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]"
               >
-                مدة الاحتفاظ بصور الإيصالات (يوم: 7–90)
+                {isEn
+                  ? 'Receipt image retention (days: 7–90)'
+                  : 'مدة الاحتفاظ بصور الإيصالات (يوم: 7–90)'}
               </label>
               <input
                 id="retentionDays"
@@ -390,20 +519,22 @@ export function SettingsView({
           </div>
         </section>
 
-        <section className="surface-panel p-5 space-y-4">
+        <section className="surface-panel space-y-4 p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
             <div className="flex items-center gap-2">
               <MessageCircle className="h-4 w-4 text-[var(--ink-primary)]" />
               <h2 className="text-base font-bold text-[var(--ink-primary)]">
-                قوالب الردود التلقائية على واتساب (مصري)
+                {isEn
+                  ? 'WhatsApp Auto-Reply Templates (Egyptian Arabic)'
+                  : 'قوالب الردود التلقائية على واتساب (مصري)'}
               </h2>
             </div>
             <button
               type="button"
               onClick={() => setTemplates({ ...DEFAULT_AR_TEMPLATES })}
-              className="text-xs font-semibold text-[var(--ink-secondary)] underline underline-offset-2 hover:text-[var(--ink-primary)]"
+              className="text-xs font-semibold text-[var(--ink-secondary)] underline underline-offset-2 hover:text-[var(--ink-primary)] cursor-pointer"
             >
-              استعادة النصوص الافتراضية
+              {isEn ? 'Reset to defaults' : 'استعادة النصوص الافتراضية'}
             </button>
           </div>
 
@@ -414,11 +545,14 @@ export function SettingsView({
                   htmlFor={`tpl-${field.key}`}
                   className="mb-1 block text-xs font-semibold text-[var(--ink-primary)]"
                 >
-                  {field.label}
+                  {isEn ? field.labelEn : field.label}
                 </label>
-                <p className="mb-1.5 text-[11px] text-[var(--ink-muted)]">{field.hint}</p>
+                <p className="mb-1.5 text-[11px] text-[var(--ink-muted)]">
+                  {isEn ? field.hintEn : field.hint}
+                </p>
                 <textarea
                   id={`tpl-${field.key}`}
+                  dir="rtl"
                   rows={2}
                   maxLength={1000}
                   value={templates[field.key]}
@@ -434,25 +568,36 @@ export function SettingsView({
           <div className="flex justify-end border-t border-[var(--border-hairline)] pt-4">
             <button type="submit" disabled={savingSettings} className="btn-primary">
               <Save className="h-4 w-4" />
-              <span>{savingSettings ? 'جاري الحفظ...' : 'حفظ الإعدادات والقوالب'}</span>
+              <span>
+                {savingSettings
+                  ? isEn
+                    ? 'Saving...'
+                    : 'جاري الحفظ...'
+                  : isEn
+                    ? 'Save settings & templates'
+                    : 'حفظ الإعدادات والقوالب'}
+              </span>
             </button>
           </div>
         </section>
       </form>
 
       {/* 3. Legacy Evidence Secret Rotation */}
-      <section className="surface-panel p-5 space-y-4">
+      <section className="surface-panel space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
               <KeyRound className="h-4 w-4 text-[var(--ink-primary)]" />
               <h2 className="text-base font-bold text-[var(--ink-primary)]">
-                مفتاح استقبال الإشعارات الاحتياطي (Webhook / Legacy Secret)
+                {isEn
+                  ? 'Legacy Evidence Webhook Secret'
+                  : 'مفتاح استقبال الإشعارات الاحتياطي (Webhook / Legacy Secret)'}
               </h2>
             </div>
             <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-              يُستخدم لتوليد مفتاح جديد لربط أنظمة الإشعارات الخارجية. تدوير المفتاح يلغي المفتاح
-              القديم فوراً.
+              {isEn
+                ? 'Generate a new shared secret for external evidence forwarders. Rotating immediately invalidates the old secret.'
+                : 'يُستخدم لتوليد مفتاح جديد لربط أنظمة الإشعارات الخارجية. تدوير المفتاح يلغي المفتاح القديم فوراً.'}
             </p>
           </div>
           <button
@@ -462,19 +607,29 @@ export function SettingsView({
             className="btn-secondary shrink-0"
           >
             <KeyRound className="h-4 w-4" />
-            <span>{rotatingSecret ? 'جاري التوليد...' : 'تدوير المفتاح الآن'}</span>
+            <span>
+              {rotatingSecret
+                ? isEn
+                  ? 'Rotating...'
+                  : 'جاري التوليد...'
+                : isEn
+                  ? 'Rotate secret'
+                  : 'تدوير المفتاح الآن'}
+            </span>
           </button>
         </div>
 
         {rotatedSecret && (
           <div className="rounded-md border border-[var(--tone-amber-border)] bg-[var(--tone-amber-bg)] p-4">
             <p className="text-xs font-bold text-[var(--tone-amber-fg)]">
-              انسخ المفتاح الجديد الآن — لن يظهر مرة أخرى بعد مغادرة الصفحة
+              {isEn
+                ? 'Copy this secret now — it will not be displayed again after leaving this page'
+                : 'انسخ المفتاح الجديد الآن — لن يظهر مرة أخرى بعد مغادرة الصفحة'}
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <code
                 dir="ltr"
-                className="flex-1 overflow-x-auto rounded border border-[var(--border-strong)] bg-white px-3 py-2 text-xs font-bold tabular-nums"
+                className="flex-1 overflow-x-auto rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-bold text-[var(--ink-primary)] tabular-nums"
               >
                 {rotatedSecret}
               </code>
@@ -484,19 +639,19 @@ export function SettingsView({
                 className="btn-primary h-10 min-h-0 px-3 text-xs"
               >
                 {copiedSecret ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                <span>{copiedSecret ? 'تم النسخ' : 'نسخ'}</span>
+                <span>{copiedSecret ? (isEn ? 'Copied' : 'تم النسخ') : isEn ? 'Copy' : 'نسخ'}</span>
               </button>
             </div>
           </div>
         )}
       </section>
 
-      {/* 4. Team RBAC Management */}
-      <section className="surface-panel p-5 space-y-5">
+      {/* 4. Team RBAC Management (OWNER & MODERATOR) */}
+      <section className="surface-panel space-y-5 p-5">
         <div className="flex items-center gap-2 border-b border-[var(--border-hairline)] pb-3">
           <Users className="h-4 w-4 text-[var(--ink-primary)]" />
           <h2 className="text-base font-bold text-[var(--ink-primary)]">
-            فريق العمل والصلاحيات (RBAC)
+            {isEn ? 'Team Members & RBAC' : 'فريق العمل والصلاحيات (RBAC)'}
           </h2>
         </div>
 
@@ -514,11 +669,18 @@ export function SettingsView({
                       {member.name}
                     </span>
                     <TonePill tone={member.role === 'OWNER' ? 'emerald' : 'slate'}>
-                      {ROLE_LABELS[member.role]}
+                      {getRoleLabel(member.role, lang)}
                     </TonePill>
-                    {isSelf && <span className="text-[11px] text-[var(--ink-muted)]">(أنت)</span>}
+                    {isSelf && (
+                      <span className="text-[11px] text-[var(--ink-muted)]">
+                        {isEn ? '(You)' : '(أنت)'}
+                      </span>
+                    )}
                   </div>
-                  <p dir="ltr" className="mt-0.5 text-xs text-[var(--ink-muted)] tabular-nums text-right">
+                  <p
+                    dir="ltr"
+                    className="mt-0.5 text-xs text-[var(--ink-muted)] tabular-nums text-start"
+                  >
                     {member.phone}
                   </p>
                 </div>
@@ -530,7 +692,7 @@ export function SettingsView({
                     className="btn-danger h-9 min-h-0 px-3 text-xs"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    <span>إيقاف الصلاحية</span>
+                    <span>{isEn ? 'Deactivate' : 'إيقاف الصلاحية'}</span>
                   </button>
                 )}
               </div>
@@ -544,7 +706,7 @@ export function SettingsView({
               htmlFor="teamName"
               className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]"
             >
-              الاسم
+              {isEn ? 'Name' : 'الاسم'}
             </label>
             <input
               id="teamName"
@@ -554,7 +716,7 @@ export function SettingsView({
               maxLength={80}
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="مثال: سارة محمود"
+              placeholder={isEn ? 'e.g. Sara Mahmoud' : 'مثال: سارة محمود'}
               className="field-input"
             />
           </div>
@@ -563,7 +725,7 @@ export function SettingsView({
               htmlFor="teamPhone"
               className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]"
             >
-              رقم الموبايل
+              {isEn ? 'Mobile number' : 'رقم الموبايل'}
             </label>
             <input
               id="teamPhone"
@@ -581,7 +743,7 @@ export function SettingsView({
               htmlFor="teamRole"
               className="mb-1 block text-xs font-semibold text-[var(--ink-secondary)]"
             >
-              الصلاحية
+              {isEn ? 'Role' : 'الصلاحية'}
             </label>
             <select
               id="teamRole"
@@ -589,18 +751,150 @@ export function SettingsView({
               onChange={(e) => setNewRole(e.target.value as MemberRole)}
               className="field-input"
             >
-              <option value="MODERATOR">مراجع</option>
-              <option value="VIEWER">مشاهد</option>
-              <option value="OWNER">مالك</option>
+              <option value="MODERATOR">{isEn ? 'Moderator' : 'مراجع'}</option>
+              <option value="OWNER">{isEn ? 'Owner' : 'مالك'}</option>
             </select>
           </div>
           <div className="flex items-end sm:col-span-3">
             <button type="submit" disabled={addingMember} className="btn-primary w-full">
               <UserPlus className="h-4 w-4" />
-              <span>{addingMember ? 'جاري الإضافة...' : 'إضافة عضو'}</span>
+              <span>
+                {addingMember
+                  ? isEn
+                    ? 'Adding...'
+                    : 'جاري الإضافة...'
+                  : isEn
+                    ? 'Add member'
+                    : 'إضافة عضو'}
+              </span>
             </button>
           </div>
         </form>
+      </section>
+
+      {/* 5. Owner Append-Only Audit Log Viewer */}
+      <section className="surface-panel overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-4">
+          <div className="flex items-center gap-2">
+            <History className="h-4 w-4 text-[var(--ink-primary)]" />
+            <div>
+              <h2 className="text-base font-bold text-[var(--ink-primary)]">
+                {isEn ? 'Append-Only Audit Log' : 'سجل التدقيق غير القابل للتعديل'}
+              </h2>
+              <p className="text-xs text-[var(--ink-muted)]">
+                {isEn
+                  ? 'Permanent record of confirmations, fraud rejections, secret rotations, and team changes.'
+                  : 'سجل دائم لقرارات التأكيد والرفض وتدوير المفاتيح وتغييرات فريق العمل.'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void fetchAuditLogs(auditFilter)}
+            disabled={loadingAudit}
+            className="btn-secondary h-9 min-h-0 px-3 text-xs"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loadingAudit ? 'animate-spin' : ''}`} />
+            <span>{isEn ? 'Refresh' : 'تحديث'}</span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5 border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] px-5 py-3">
+          {AUDIT_ENTITY_FILTERS.map((f) => {
+            const active = auditFilter === f.value;
+            return (
+              <button
+                key={f.value || 'ALL'}
+                type="button"
+                onClick={() => {
+                  setAuditFilter(f.value);
+                  void fetchAuditLogs(f.value);
+                }}
+                className={`min-h-[34px] rounded-md border px-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  active
+                    ? 'border-[var(--brand-solid)] bg-[var(--brand-solid)] text-[var(--bg-canvas)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+                }`}
+              >
+                {isEn ? f.labelEn : f.labelAr}
+              </button>
+            );
+          })}
+        </div>
+
+        {auditLogs.length === 0 ? (
+          <div className="px-6 py-10 text-center text-sm text-[var(--ink-muted)]">
+            {isEn ? 'No audit events recorded for this filter yet.' : 'لا توجد أحداث مسجلة لهذه التصفية حتى الآن.'}
+          </div>
+        ) : (
+          <>
+            <div className="divide-y divide-[var(--border-hairline)]">
+              {auditLogs.map((entry) => {
+                const tone =
+                  entry.action.includes('REJECT') ||
+                  entry.action.includes('DUPLICATE') ||
+                  entry.action.includes('SUSPICIOUS') ||
+                  entry.action.includes('OFFLINE') ||
+                  entry.action.includes('EXCEEDED')
+                    ? 'crimson'
+                    : entry.action.includes('CONFIRMED') || entry.action.includes('CONFIRM')
+                      ? 'emerald'
+                      : entry.action.includes('WARNING') || entry.action.includes('ROTATED')
+                        ? 'amber'
+                        : 'slate';
+
+                return (
+                  <div
+                    key={entry.id}
+                    className="flex flex-col justify-between gap-2 px-5 py-3.5 text-xs sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <TonePill tone={tone}>{getAuditActionLabel(entry.action, lang)}</TonePill>
+                        <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-semibold text-[var(--ink-secondary)]">
+                          {getAuditEntityLabel(entry.entityType, lang)}
+                        </span>
+                        <span className="text-[var(--ink-muted)]">
+                          {isEn ? 'By: ' : 'بواسطة: '}
+                          <strong className="text-[var(--ink-primary)]">
+                            {getRoleLabel(entry.actorType, lang)}
+                          </strong>
+                        </span>
+                      </div>
+                      <p className="truncate text-[11px] text-[var(--ink-muted)] tabular-nums">
+                        {isEn ? 'Entity: ' : 'المعرف: '}
+                        <span dir="ltr">{entry.entityId}</span>
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-[11px] text-[var(--ink-muted)] tabular-nums">
+                      {formatCairoDateTime(entry.createdAt, lang)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {auditCursor && (
+              <div className="border-t border-[var(--border-hairline)] p-4 text-center">
+                <button
+                  type="button"
+                  onClick={() => void handleLoadMoreAudit()}
+                  disabled={loadingMoreAudit}
+                  className="btn-secondary text-xs"
+                >
+                  {loadingMoreAudit
+                    ? isEn
+                      ? 'Loading...'
+                      : 'جاري التحميل...'
+                    : isEn
+                      ? 'Load more audit entries'
+                      : 'تحميل المزيد من السجل'}
+                </button>
+              </div>
+            )}
+          </>
+        )}
       </section>
     </div>
   );

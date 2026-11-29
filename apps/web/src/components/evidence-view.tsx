@@ -1,14 +1,15 @@
 'use client';
 
-import { ArrowUpLeft, CheckCircle2, ClipboardPaste, RefreshCw } from 'lucide-react';
+import { ArrowUpLeft, ArrowUpRight, CheckCircle2, ClipboardPaste, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { TonePill } from '@/components/status-badge';
+import { useUiPreferences } from '@/components/ui-preferences-provider';
 import { ApiError, clientApi } from '@/lib/api';
 import {
-  EVIDENCE_SOURCE_LABELS,
   formatCairoDateTime,
   formatEgpFromPiasters,
+  getEvidenceSourceLabel,
 } from '@/lib/format';
 import type { EvidenceRecord, MemberRole } from '@/lib/types';
 
@@ -25,6 +26,10 @@ export function EvidenceView({
   memberRole: MemberRole;
   initialError?: string | null;
 }) {
+  const { lang, isRtl } = useUiPreferences();
+  const isEn = lang === 'en';
+  const OpenArrow = isRtl ? ArrowUpLeft : ArrowUpRight;
+
   const [items, setItems] = useState<EvidenceRecord[]>(initialItems);
   const [nextCursor, setNextCursor] = useState<string | null>(initialCursor);
   const [claimedFilter, setClaimedFilter] = useState<ClaimedFilter>('all');
@@ -48,7 +53,13 @@ export function EvidenceView({
       setItems(res.items);
       setNextCursor(res.nextCursor);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذر تحميل سجل رسائل التحويلات');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : isEn
+            ? 'Could not load evidence log.'
+            : 'تعذر تحميل سجل رسائل التحويلات',
+      );
     } finally {
       setLoading(false);
     }
@@ -69,7 +80,13 @@ export function EvidenceView({
       setItems((prev) => [...prev, ...res.items]);
       setNextCursor(res.nextCursor);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذر تحميل المزيد من الرسائل');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : isEn
+            ? 'Could not load more evidence items.'
+            : 'تعذر تحميل المزيد من الرسائل',
+      );
     } finally {
       setLoadingMore(false);
     }
@@ -80,8 +97,12 @@ export function EvidenceView({
     setError(null);
     setFeedback(null);
     const trimmed = rawText.trim();
-    if (trimmed.length < 5) {
-      setError('أدخل نص رسالة التحويل البنكي أو المحفظة بالكامل');
+    if (trimmed.length < 8) {
+      setError(
+        isEn
+          ? 'Paste the full bank or wallet transfer SMS (at least 8 characters).'
+          : 'أدخل نص رسالة التحويل البنكي أو المحفظة بالكامل (8 أحرف على الأقل)',
+      );
       return;
     }
 
@@ -90,20 +111,33 @@ export function EvidenceView({
       const res = await clientApi.ingestManualEvidence({ rawText: trimmed });
       if (res.accepted) {
         setRawText('');
-        setFeedback('تم استلام الرسالة وإرسالها للتحليل والمطابقة التلقائية.');
-        // Refresh list after brief delay so queued worker has a chance to persist
+        setFeedback(
+          isEn
+            ? 'SMS accepted and queued for parsing & automatic matching.'
+            : 'تم استلام الرسالة وإرسالها للتحليل والمطابقة التلقائية.',
+        );
         setTimeout(() => {
           void fetchList(claimedFilter);
         }, 600);
       } else {
         setFeedback(
           res.reason === 'DUPLICATE'
-            ? 'هذه الرسالة مسجلة بالفعل من قبل.'
-            : `تم تجاهل الرسالة (${res.reason ?? 'غير مدعومة'}).`,
+            ? isEn
+              ? 'This transfer SMS was already recorded.'
+              : 'هذه الرسالة مسجلة بالفعل من قبل.'
+            : isEn
+              ? `Message ignored (${res.reason ?? 'unsupported'}).`
+              : `تم تجاهل الرسالة (${res.reason ?? 'غير مدعومة'}).`,
         );
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'تعذر حفظ رسالة التحويل');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : isEn
+            ? 'Could not ingest manual SMS.'
+            : 'تعذر حفظ رسالة التحويل',
+      );
     } finally {
       setPasting(false);
     }
@@ -118,10 +152,12 @@ export function EvidenceView({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--ink-primary)]">
-            رسائل وإشعارات التحويلات
+            {isEn ? 'Transfer Evidence & Alerts' : 'رسائل وإشعارات التحويلات'}
           </h1>
           <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-            سجل الإشعارات المستلمة من موبايل المتجر أو الملصوقة يدوياً لمطابقتها مع إيصالات العملاء.
+            {isEn
+              ? 'Bank and wallet alerts captured from your store Android phone or pasted manually.'
+              : 'سجل الإشعارات المستلمة من موبايل المتجر أو الملصوقة يدوياً لمطابقتها مع إيصالات العملاء.'}
           </p>
         </div>
         <button
@@ -131,7 +167,7 @@ export function EvidenceView({
           className="btn-secondary text-xs"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          تحديث السجل
+          {isEn ? 'Refresh log' : 'تحديث السجل'}
         </button>
       </div>
 
@@ -141,12 +177,13 @@ export function EvidenceView({
           <div className="flex items-center gap-2">
             <ClipboardPaste className="h-4 w-4 text-[var(--ink-primary)]" />
             <h2 className="text-sm font-bold text-[var(--ink-primary)]">
-              لصق رسالة بنك أو محفظة يدوياً
+              {isEn ? 'Paste Bank / Wallet SMS Manually' : 'لصق رسالة بنك أو محفظة يدوياً'}
             </h2>
           </div>
           <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-            انسخ نص رسالة SMS أو إشعار إنستاباي / فودافون كاش وألصقه هنا، وسيقوم تمام بتحليل المبلغ
-            والمرجع ومطابقته مع أي إيصال منتظر.
+            {isEn
+              ? 'Paste an InstaPay, Vodafone Cash, CIB, or NBE alert to parse the amount and auto-match waiting proofs.'
+              : 'انسخ نص رسالة SMS أو إشعار إنستاباي / فودافون كاش وألصقه هنا، وسيقوم تمام بتحليل المبلغ والمرجع ومطابقته مع أي إيصال منتظر.'}
           </p>
 
           <form onSubmit={handlePasteSubmit} className="mt-4 space-y-3">
@@ -154,7 +191,11 @@ export function EvidenceView({
               rows={3}
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
-              placeholder="مثال: تم استلام مبلغ 1250.00 جنيه من 01012345678 رقم العملية 987654321 ..."
+              placeholder={
+                isEn
+                  ? 'e.g. Credited 1,250.00 EGP via InstaPay from 01012345678 Ref 987654321...'
+                  : 'مثال: تم استلام مبلغ 1250.00 جنيه من 01012345678 رقم العملية 987654321 ...'
+              }
               className="field-input min-h-[96px] py-2.5 leading-relaxed"
             />
 
@@ -176,7 +217,13 @@ export function EvidenceView({
 
             <div className="flex items-center justify-end">
               <button type="submit" disabled={pasting} className="btn-primary">
-                {pasting ? 'جاري التحليل...' : 'إضافة ومطابقة الرسالة'}
+                {pasting
+                  ? isEn
+                    ? 'Parsing...'
+                    : 'جاري التحليل...'
+                  : isEn
+                    ? 'Ingest & match SMS'
+                    : 'إضافة ومطابقة الرسالة'}
               </button>
             </div>
           </form>
@@ -189,9 +236,9 @@ export function EvidenceView({
           <div className="flex flex-wrap gap-1.5">
             {(
               [
-                { value: 'all', label: 'الكل' },
-                { value: 'unclaimed', label: 'غير مرتبطة' },
-                { value: 'claimed', label: 'مرتبطة بإيصال' },
+                { value: 'all', labelAr: 'الكل', labelEn: 'All' },
+                { value: 'unclaimed', labelAr: 'غير مرتبطة', labelEn: 'Unclaimed' },
+                { value: 'claimed', labelAr: 'مرتبطة بإيصال', labelEn: 'Claimed' },
               ] as const
             ).map((tab) => {
               const active = claimedFilter === tab.value;
@@ -200,13 +247,13 @@ export function EvidenceView({
                   key={tab.value}
                   type="button"
                   onClick={() => void handleFilterChange(tab.value)}
-                  className={`min-h-[38px] rounded-md border px-3 text-xs font-semibold transition-colors ${
+                  className={`min-h-[38px] rounded-md border px-3 text-xs font-semibold transition-colors cursor-pointer ${
                     active
-                      ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-white'
+                      ? 'border-[var(--brand-solid)] bg-[var(--brand-solid)] text-[var(--bg-canvas)]'
                       : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
                   }`}
                 >
-                  {tab.label}
+                  {isEn ? tab.labelEn : tab.labelAr}
                 </button>
               );
             })}
@@ -217,19 +264,23 @@ export function EvidenceView({
               type="checkbox"
               checked={unparsedOnly}
               onChange={(e) => setUnparsedOnly(e.target.checked)}
-              className="h-4 w-4 rounded accent-[var(--ink-primary)]"
+              className="h-4 w-4 rounded accent-[var(--tone-emerald-fg)]"
             />
-            <span>إظهار غير مقروءة المبلغ فقط</span>
+            <span>{isEn ? 'Show unparsed only' : 'إظهار غير مقروءة المبلغ فقط'}</span>
           </label>
         </div>
 
         {visibleItems.length === 0 ? (
           <div className="px-6 py-14 text-center">
             <p className="text-base font-bold text-[var(--ink-primary)]">
-              لا توجد رسائل تحويلات مطابقة للتصفية الحالية
+              {isEn
+                ? 'No transfer alerts match this filter'
+                : 'لا توجد رسائل تحويلات مطابقة للتصفية الحالية'}
             </p>
             <p className="mt-1 text-sm text-[var(--ink-muted)]">
-              تصل الرسائل تلقائياً من جهاز المتجر أو عبر اللصق اليدوي أعلاه.
+              {isEn
+                ? 'Alerts arrive automatically from your store Android phone or manual paste above.'
+                : 'تصل الرسائل تلقائياً من جهاز المتجر أو عبر اللصق اليدوي أعلاه.'}
             </p>
           </div>
         ) : (
@@ -247,17 +298,21 @@ export function EvidenceView({
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-base font-bold text-[var(--ink-primary)] tabular-nums">
                           {isUnparsed
-                            ? 'لم يُقرأ المبلغ'
-                            : formatEgpFromPiasters(ev.parsedAmountPiasters)}
+                            ? isEn
+                              ? 'Unparsed amount'
+                              : 'لم يُقرأ المبلغ'
+                            : formatEgpFromPiasters(ev.parsedAmountPiasters, { lang })}
                         </span>
                         {isClaimed ? (
-                          <TonePill tone="emerald">مرتبط</TonePill>
+                          <TonePill tone="emerald">{isEn ? 'Claimed' : 'مرتبط'}</TonePill>
                         ) : (
-                          <TonePill tone="slate">متاح للربط</TonePill>
+                          <TonePill tone="slate">{isEn ? 'Available' : 'متاح للربط'}</TonePill>
                         )}
-                        {isUnparsed && <TonePill tone="amber">غير مقروء</TonePill>}
+                        {isUnparsed && (
+                          <TonePill tone="amber">{isEn ? 'Unparsed' : 'غير مقروء'}</TonePill>
+                        )}
                         <span className="text-xs text-[var(--ink-muted)]">
-                          {EVIDENCE_SOURCE_LABELS[ev.source]}
+                          {getEvidenceSourceLabel(ev.source, lang)}
                           {ev.senderApp ? ` (${ev.senderApp})` : ''}
                         </span>
                       </div>
@@ -265,7 +320,7 @@ export function EvidenceView({
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--ink-secondary)]">
                         {ev.parsedRef && (
                           <span>
-                            المرجع:{' '}
+                            {isEn ? 'Ref: ' : 'المرجع: '}
                             <strong dir="ltr" className="tabular-nums">
                               #{ev.parsedRef}
                             </strong>
@@ -273,14 +328,16 @@ export function EvidenceView({
                         )}
                         {ev.parsedSender && (
                           <span>
-                            المرسل: <strong>{ev.parsedSender}</strong>
+                            {isEn ? 'Sender: ' : 'المرسل: '}
+                            <strong>{ev.parsedSender}</strong>
                           </span>
                         )}
                         <span>
-                          المحلل: <strong dir="ltr">{ev.parserName}</strong>
+                          {isEn ? 'Parser: ' : 'المحلل: '}
+                          <strong dir="ltr">{ev.parserName}</strong>
                         </span>
                         <span className="tabular-nums text-[var(--ink-muted)]">
-                          {formatCairoDateTime(ev.receivedAt)}
+                          {formatCairoDateTime(ev.receivedAt, lang)}
                         </span>
                       </div>
 
@@ -296,8 +353,8 @@ export function EvidenceView({
                         href={`/proofs/${ev.claimedByProofId}`}
                         className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
                       >
-                        <span>فتح الإيصال</span>
-                        <ArrowUpLeft className="h-3.5 w-3.5" />
+                        <span>{isEn ? 'Open proof' : 'فتح الإيصال'}</span>
+                        <OpenArrow className="h-3.5 w-3.5" />
                       </Link>
                     )}
                   </div>
@@ -313,7 +370,13 @@ export function EvidenceView({
                   disabled={loadingMore}
                   className="btn-secondary"
                 >
-                  {loadingMore ? 'جاري التحميل...' : 'تحميل المزيد'}
+                  {loadingMore
+                    ? isEn
+                      ? 'Loading...'
+                      : 'جاري التحميل...'
+                    : isEn
+                      ? 'Load more'
+                      : 'تحميل المزيد'}
                 </button>
               </div>
             )}
