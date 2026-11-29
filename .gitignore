@@ -66,8 +66,10 @@ desktop.ini
 !.vscode/tasks.json
 !.vscode/launch.json
 !.vscode/extensions.json
-tamam-logo-dark.svg
-tamam-logo-light.svg
+/tamam-logo-dark.svg
+/tamam-logo-light.svg
+!apps/web/public/tamam-logo-dark.svg
+!apps/web/public/tamam-logo-light.svg
 TAMAM.md
 # Installed agent skill caches (lockfile & AGENTS.md stay tracked)
 **/.agents/skills/
@@ -75,3 +77,4 @@ TAMAM.md
 **/.windsurf/skills/
 .claude
 .windsurf
+.taste-skill/
