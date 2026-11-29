@@ -3,6 +3,7 @@ import { Inject, Logger, Optional } from '@nestjs/common';
 import { Job, Queue, UnrecoverableError } from 'bullmq';
 import { createHash } from 'crypto';
 import type { Redis } from 'ioredis';
+import { BillingService } from '../billing/billing.service.js';
 import { WhatsAppApiClient } from '../channels/whatsapp/whatsapp-api.client.js';
 import { parseCairoTimestampToUtc } from '../common/cairo-time.js';
 import { CryptoService } from '../common/crypto.service.js';
@@ -51,6 +52,7 @@ export class ProofIngestProcessor extends WorkerHost {
     private readonly crypto: CryptoService,
     private readonly whatsappApi: WhatsAppApiClient,
     @Optional() @Inject('REDIS_CLIENT') private readonly redis?: Redis,
+    @Optional() private readonly billing?: BillingService,
   ) {
     super();
   }
@@ -86,6 +88,24 @@ export class ProofIngestProcessor extends WorkerHost {
             action: 'VISION_RATE_LIMITED',
             actorType: 'SYSTEM',
             payload: { customerPhone, hits },
+          },
+        });
+        return;
+      }
+    }
+
+    // 2b. Monthly Vision abuse ceiling check
+    if (this.billing) {
+      const quota = await this.billing.checkVisionQuota(sellerId);
+      if (!quota.allowed) {
+        await this.prisma.auditLog.create({
+          data: {
+            sellerId,
+            entityType: 'BILLING',
+            entityId: channelMessageId,
+            action: 'VISION_QUOTA_EXCEEDED',
+            actorType: 'SYSTEM',
+            payload: { monthKey: quota.monthKey, limit: quota.limit },
           },
         });
         return;
@@ -172,9 +192,19 @@ export class ProofIngestProcessor extends WorkerHost {
     }
 
     const data = extraction.data;
+    const isReceipt = data.isPaymentReceipt && data.receiptConfidence >= 0.55;
+
+    if (this.billing) {
+      await this.billing.recordProofAndVision({
+        sellerId,
+        countProof: isReceipt,
+        countVision: true,
+        costMicroUsd: extraction.estimatedCostMicroUsd,
+      });
+    }
 
     // 6. Noise gate: cache non-receipt wamid for 24h without saving Proof or S3 object
-    if (!data.isPaymentReceipt || data.receiptConfidence < 0.55) {
+    if (!isReceipt) {
       this.logger.debug(
         `Dropped non-receipt media msg=${channelMessageId} conf=${data.receiptConfidence}`,
       );
@@ -276,7 +306,9 @@ export class ProofIngestProcessor extends WorkerHost {
     });
   }
 
-  private async createProofSafe(data: Prisma.ProofUncheckedCreateInput): Promise<{ id: string } | null> {
+  private async createProofSafe(
+    data: Prisma.ProofUncheckedCreateInput,
+  ): Promise<{ id: string } | null> {
     try {
       return await this.prisma.proof.create({ data, select: { id: true } });
     } catch (err) {

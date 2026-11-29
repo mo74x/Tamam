@@ -1,19 +1,10 @@
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import type { Redis } from 'ioredis';
-import { DateTime } from 'luxon';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { z } from 'zod';
 import { AiClientService } from '../../ai/ai-client.service.js';
+import { BillingService } from '../../billing/billing.service.js';
 import { parseCairoTimestampToUtc } from '../../common/cairo-time.js';
 import { normalizeName, normalizeRef, parseAmountToPiasters } from '../../common/normalize.js';
-import { PlanTier } from '../../generated/prisma/client.js';
-import { PrismaService } from '../../prisma/prisma.service.js';
 import { ParsedEvidence } from './parser.interface.js';
-
-const PLAN_MONTHLY_LLM_CAPS: Record<PlanTier, number> = {
-  [PlanTier.STARTER]: 150,
-  [PlanTier.GROWTH]: 800,
-  [PlanTier.PRO]: 3000,
-};
 
 const LlmExtractionSchema = z.object({
   isIncomingCredit: z.boolean(),
@@ -34,8 +25,7 @@ export class LlmEvidenceFallbackService {
 
   constructor(
     private readonly aiClient: AiClientService,
-    @Optional() private readonly prisma?: PrismaService,
-    @Optional() @Inject('REDIS_CLIENT') private readonly redis?: Redis,
+    @Optional() private readonly billing?: BillingService,
   ) {}
 
   async parse(
@@ -43,44 +33,12 @@ export class LlmEvidenceFallbackService {
     _receivedAt: Date,
     options?: LlmFallbackOptions,
   ): Promise<ParsedEvidence | null> {
-    if (options?.sellerId && this.redis) {
-      const monthKey = DateTime.now().setZone('Africa/Cairo').toFormat('yyyy-MM');
-      const capKey = `llm:cap:${options.sellerId}:${monthKey}`;
-
-      const seller = this.prisma
-        ? await this.prisma.seller.findUnique({
-            where: { id: options.sellerId },
-            select: { plan: true },
-          })
-        : null;
-      const limit = PLAN_MONTHLY_LLM_CAPS[seller?.plan ?? PlanTier.STARTER];
-
-      const count = await this.redis.incr(capKey);
-      if (count === 1) {
-        await this.redis.expire(capKey, 35 * 86_400);
-      }
-
-      if (count > limit) {
+    if (options?.sellerId && this.billing) {
+      const cap = await this.billing.checkAndRecordLlmFallback(options.sellerId);
+      if (!cap.allowed) {
         this.logger.warn(
-          `Monthly LLM fallback cap reached for seller=${options.sellerId} (${count}/${limit})`,
+          `Monthly LLM fallback cap reached for seller=${options.sellerId} (limit=${cap.limit}, month=${cap.monthKey})`,
         );
-        if (this.prisma) {
-          await this.prisma.auditLog.create({
-            data: {
-              sellerId: options.sellerId,
-              entityType: 'SELLER',
-              entityId: options.sellerId,
-              action: 'EVIDENCE_LLM_CAP_REACHED',
-              actorType: 'SYSTEM',
-              payload: {
-                monthKey,
-                limit,
-                count,
-                senderApp: options.senderApp ?? null,
-              },
-            },
-          });
-        }
         return null;
       }
     }

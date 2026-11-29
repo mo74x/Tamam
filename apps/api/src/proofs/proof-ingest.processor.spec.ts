@@ -48,6 +48,10 @@ describe('ProofIngestProcessor', () => {
       expire: vi.fn().mockResolvedValue(1),
       set: vi.fn().mockResolvedValue('OK'),
     };
+    const billing = {
+      checkVisionQuota: vi.fn().mockResolvedValue({ allowed: true, monthKey: '2026-11', limit: 450 }),
+      recordProofAndVision: vi.fn().mockResolvedValue(undefined),
+    };
 
     const processor = new ProofIngestProcessor(
       prisma as never,
@@ -58,6 +62,7 @@ describe('ProofIngestProcessor', () => {
       crypto as never,
       whatsappApi as never,
       redis as never,
+      billing as never,
     );
 
     return {
@@ -70,6 +75,7 @@ describe('ProofIngestProcessor', () => {
       crypto,
       whatsappApi,
       redis,
+      billing,
     };
   };
 
@@ -268,5 +274,30 @@ describe('ProofIngestProcessor', () => {
       'owner-alert',
       expect.objectContaining({ status: 'UNMATCHED', reasonCode: 'VISION_UNAVAILABLE' }),
     );
+  });
+
+  it('halts before download when monthly Vision ceiling is reached', async () => {
+    const { processor, prisma, billing, whatsappApi } = makeDeps();
+    billing.checkVisionQuota.mockResolvedValueOnce({
+      allowed: false,
+      monthKey: '2026-11',
+      limit: 450,
+    });
+
+    await processor.process({
+      data: {
+        sellerId: 's1',
+        customerPhone: '+201012345678',
+        channelMessageId: 'wamid.ceiling',
+        mediaId: 'm1',
+        channelId: 'c1',
+        receivedAt: '2026-11-26T10:00:00.000Z',
+      },
+    } as never);
+
+    expect(whatsappApi.downloadMedia).not.toHaveBeenCalled();
+    expect(prisma.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ action: 'VISION_QUOTA_EXCEEDED' }),
+    });
   });
 });

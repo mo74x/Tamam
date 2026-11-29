@@ -30,13 +30,17 @@ describe('RepliesProcessor', () => {
       exists: vi.fn().mockResolvedValue(0),
       set: vi.fn().mockResolvedValue('OK'),
     };
+    const billing = {
+      recordTemplateAlert: vi.fn().mockResolvedValue({ allowed: true }),
+    };
     const processor = new RepliesProcessor(
       prisma as never,
       crypto as never,
       whatsapp as never,
       redis as never,
+      billing as never,
     );
-    return { processor, prisma, crypto, whatsapp, redis };
+    return { processor, prisma, crypto, whatsapp, redis, billing };
   };
 
   it('skips TEST_ROUNDTRIP and coexistence:echo automatic customer replies', async () => {
@@ -162,7 +166,7 @@ describe('RepliesProcessor', () => {
   });
 
   it('routes owner-action-feedback, forwarder-ambiguous-seller, owner-quota-exceeded, and throws UnrecoverableError on 4xx', async () => {
-    const { processor, whatsapp } = makeDeps();
+    const { processor, whatsapp, billing } = makeDeps();
 
     await processor.process({
       name: 'owner-action-feedback',
@@ -172,11 +176,13 @@ describe('RepliesProcessor', () => {
       name: 'forwarder-ambiguous-seller',
       data: { senderPhone: '+201099999999', sellerCount: 2 },
     } as never);
+    expect(whatsapp.sendTextMessage).toHaveBeenCalledTimes(2);
+
     await processor.process({
       name: 'owner-quota-exceeded',
       data: { sellerId: 's1', ownerPhone: '+201099999999', monthKey: '2026-11', limit: 300 },
     } as never);
-    expect(whatsapp.sendTextMessage).toHaveBeenCalledTimes(3);
+    expect(whatsapp.sendUtilityTemplate).toHaveBeenCalledTimes(1);
 
     whatsapp.sendTextMessage.mockRejectedValueOnce(new WhatsAppApiError('bad', 400, 100, false));
     await expect(
@@ -185,5 +191,13 @@ describe('RepliesProcessor', () => {
         data: { sellerId: 's1', recipientPhone: '+201099999999', proofId: 'p1', message: 'fail' },
       } as never),
     ).rejects.toThrow(UnrecoverableError);
+
+    // Non-exempt template skipped if BillingService denies template quota; SUSPICIOUS remains exempt
+    billing.recordTemplateAlert.mockResolvedValueOnce({ allowed: false });
+    await processor.process({
+      name: 'owner-device-offline',
+      data: { sellerId: 's1', ownerPhone: '+201099999999', deviceLabel: 'Phone 2' },
+    } as never);
+    expect(whatsapp.sendUtilityTemplate).toHaveBeenCalledTimes(1);
   });
 });

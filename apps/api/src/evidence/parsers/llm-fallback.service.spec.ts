@@ -1,4 +1,3 @@
-import { PlanTier } from '../../generated/prisma/client.js';
 import { LlmEvidenceFallbackService } from './llm-fallback.service.js';
 
 describe('LlmEvidenceFallbackService', () => {
@@ -33,14 +32,10 @@ describe('LlmEvidenceFallbackService', () => {
     );
 
     expect(aiClient.extractJson).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userText: expect.stringContaining('[ACCT]'),
-      }),
+      expect.objectContaining({ userText: expect.stringContaining('[ACCT]') }),
     );
     expect(aiClient.extractJson).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userText: expect.stringContaining('[BALANCE]'),
-      }),
+      expect.objectContaining({ userText: expect.stringContaining('[BALANCE]') }),
     );
     expect(res).toMatchObject({
       amountPiasters: 75050n,
@@ -57,8 +52,22 @@ describe('LlmEvidenceFallbackService', () => {
       extractJson: vi
         .fn()
         .mockResolvedValueOnce({ rawText: '{not-json' })
-        .mockResolvedValueOnce({ rawText: JSON.stringify({ isIncomingCredit: false, amountEgp: 100, reference: null, sender: null }) })
-        .mockResolvedValueOnce({ rawText: JSON.stringify({ isIncomingCredit: true, amountEgp: 0, reference: null, sender: null }) }),
+        .mockResolvedValueOnce({
+          rawText: JSON.stringify({
+            isIncomingCredit: false,
+            amountEgp: 100,
+            reference: null,
+            sender: null,
+          }),
+        })
+        .mockResolvedValueOnce({
+          rawText: JSON.stringify({
+            isIncomingCredit: true,
+            amountEgp: 0,
+            reference: null,
+            sender: null,
+          }),
+        }),
     };
 
     const service = new LlmEvidenceFallbackService(aiClient as never);
@@ -76,7 +85,7 @@ describe('LlmEvidenceFallbackService', () => {
     await expect(service.parse('credit 500', receivedAt)).rejects.toThrow('openai text timeout');
   });
 
-  it('enforces monthly per-seller Redis cap, sets 35d TTL on first call, and logs exhaustion', async () => {
+  it('delegates monthly cap enforcement to BillingService when sellerId is provided', async () => {
     const aiClient = {
       extractJson: vi.fn().mockResolvedValue({
         rawText: JSON.stringify({
@@ -87,27 +96,21 @@ describe('LlmEvidenceFallbackService', () => {
         }),
       }),
     };
-    const prisma = {
-      seller: { findUnique: vi.fn().mockResolvedValue({ plan: PlanTier.STARTER }) },
-      auditLog: { create: vi.fn().mockResolvedValue({ id: 'log_1' }) },
-    };
-    const redis = {
-      incr: vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(151),
-      expire: vi.fn().mockResolvedValue(1),
+    const billing = {
+      checkAndRecordLlmFallback: vi
+        .fn()
+        .mockResolvedValueOnce({ allowed: true, monthKey: '2026-11', limit: 150 })
+        .mockResolvedValueOnce({ allowed: false, monthKey: '2026-11', limit: 150 }),
     };
 
-    const service = new LlmEvidenceFallbackService(
-      aiClient as never,
-      prisma as never,
-      redis as never,
-    );
+    const service = new LlmEvidenceFallbackService(aiClient as never, billing as never);
 
     const first = await service.parse('credit 200', receivedAt, {
       sellerId: 'seller_1',
       senderApp: 'QNB',
     });
     expect(first?.amountPiasters).toBe(20000n);
-    expect(redis.expire).toHaveBeenCalledWith('llm:cap:seller_1:2026-11', 35 * 86_400);
+    expect(billing.checkAndRecordLlmFallback).toHaveBeenCalledWith('seller_1');
 
     const exhausted = await service.parse('credit 200', receivedAt, {
       sellerId: 'seller_1',
@@ -115,16 +118,5 @@ describe('LlmEvidenceFallbackService', () => {
     });
     expect(exhausted).toBeNull();
     expect(aiClient.extractJson).toHaveBeenCalledTimes(1);
-    expect(prisma.auditLog.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        sellerId: 'seller_1',
-        action: 'EVIDENCE_LLM_CAP_REACHED',
-      }),
-    });
-
-    // Covers second+ calls without resetting expire and without prisma lookup
-    redis.incr.mockResolvedValueOnce(200);
-    const noPrismaService = new LlmEvidenceFallbackService(aiClient as never, undefined, redis as never);
-    expect(await noPrismaService.parse('credit 200', receivedAt, { sellerId: 'seller_2' })).toBeNull();
   });
 });

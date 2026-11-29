@@ -7,8 +7,11 @@ import { createObserveModule } from '@nestjs/observe';
 import { AiModule } from './ai/ai.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AuthModule } from './auth/auth.module.js';
+import { BillingModule } from './billing/billing.module.js';
 import { WhatsAppModule } from './channels/whatsapp/whatsapp.module.js';
 import { CryptoModule } from './common/crypto.module.js';
+import { DashboardModule } from './dashboard/dashboard.module.js';
 import { DevicesModule } from './devices/devices.module.js';
 import { EvidenceModule } from './evidence/evidence.module.js';
 import { MatchingModule } from './matching/matching.module.js';
@@ -16,6 +19,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { ProofsModule } from './proofs/proofs.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { RepliesModule } from './replies/replies.module.js';
+import { RetentionModule } from './retention/retention.module.js';
+import { SellersModule } from './sellers/sellers.module.js';
 import { StorageModule } from './storage/storage.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -39,6 +44,11 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     CryptoModule,
     StorageModule,
     AiModule,
+    AuthModule,
+    BillingModule,
+    SellersModule,
+    DashboardModule,
+    RetentionModule,
     EvidenceModule,
     DevicesModule,
     WhatsAppModule,

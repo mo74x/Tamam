@@ -2,6 +2,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Logger, Optional } from '@nestjs/common';
 import { Job, UnrecoverableError } from 'bullmq';
 import type { Redis } from 'ioredis';
+import { BillingService } from '../billing/billing.service.js';
 import { WhatsAppApiClient, WhatsAppApiError } from '../channels/whatsapp/whatsapp-api.client.js';
 import { CryptoService } from '../common/crypto.service.js';
 import { ChannelType, ProofStatus } from '../generated/prisma/client.js';
@@ -40,6 +41,7 @@ export class RepliesProcessor extends WorkerHost {
     private readonly crypto: CryptoService,
     private readonly whatsapp: WhatsAppApiClient,
     @Optional() @Inject('REDIS_CLIENT') private readonly redis?: Redis,
+    @Optional() private readonly billing?: BillingService,
   ) {
     super();
   }
@@ -98,11 +100,26 @@ export class RepliesProcessor extends WorkerHost {
       }
 
       if (job.name === 'owner-quota-exceeded') {
-        const d = job.data as { ownerPhone: string; monthKey: string; limit: number };
-        await this.sendAlertTextIfConfigured(
-          d.ownerPhone,
-          `تنبيه: وصلت للحد الشهري للخطة (${d.limit} إيصال لشهر ${d.monthKey}). يمكنك الترقية من لوحة التحكم.`,
-        );
+        const d = job.data as {
+          sellerId: string;
+          ownerPhone: string;
+          monthKey: string;
+          limit: number;
+        };
+        if (!this.alertPhoneNumberId || !this.alertAccessToken) return;
+        const allowed = this.billing
+          ? (await this.billing.recordTemplateAlert(d.sellerId)).allowed
+          : true;
+        if (!allowed) return;
+
+        await this.whatsapp.sendUtilityTemplate({
+          phoneNumberId: this.alertPhoneNumberId,
+          accessToken: this.alertAccessToken,
+          to: d.ownerPhone,
+          templateName: 'tamam_quota_exceeded_v1',
+          languageCode: 'ar_EG',
+          bodyParams: [d.monthKey, String(d.limit)],
+        });
       }
     } catch (err) {
       if (err instanceof WhatsAppApiError && !err.retryable) {
@@ -140,7 +157,6 @@ export class RepliesProcessor extends WorkerHost {
     const recipientPhone = proof.replyToPhone ?? data.customerPhone;
     const withinWindow = Date.now() - proof.createdAt.getTime() <= WHATSAPP_WINDOW_MS;
 
-    // Staff-forwarded receipts reply via Tamam's alert number (or fall back to template past 23.5h)
     if (proof.isForwarded) {
       if (!this.alertPhoneNumberId || !this.alertAccessToken) return;
       if (withinWindow) {
@@ -154,6 +170,15 @@ export class RepliesProcessor extends WorkerHost {
           replyToWamid: proof.channelMessageId,
         });
       } else {
+        const allowed = this.billing
+          ? (
+              await this.billing.recordTemplateAlert(data.sellerId, {
+                exempt: proof.status === ProofStatus.SUSPICIOUS,
+              })
+            ).allowed
+          : true;
+        if (!allowed) return;
+
         await this.whatsapp.sendUtilityTemplate({
           phoneNumberId: this.alertPhoneNumberId,
           accessToken: this.alertAccessToken,
@@ -166,7 +191,6 @@ export class RepliesProcessor extends WorkerHost {
       return;
     }
 
-    // Coexistence manual reply suppression (15m echo cache)
     if (this.redis) {
       const echoed = await this.redis.exists(`coexistence:echo:${data.sellerId}:${recipientPhone}`);
       if (echoed) return;
@@ -232,7 +256,6 @@ export class RepliesProcessor extends WorkerHost {
       return;
     }
 
-    // Never suppress SUSPICIOUS; suppress UNMATCHED alerts when device is offline or in 900s cooldown
     if (data.status === ProofStatus.UNMATCHED) {
       const offlineDevice = await this.prisma.device.findFirst({
         where: { sellerId: data.sellerId, offlineAlerted: true },
@@ -280,6 +303,18 @@ export class RepliesProcessor extends WorkerHost {
       return;
     }
 
+    const allowed = this.billing
+      ? (
+          await this.billing.recordTemplateAlert(data.sellerId, {
+            exempt: data.status === ProofStatus.SUSPICIOUS,
+          })
+        ).allowed
+      : true;
+    if (!allowed) {
+      this.logger.warn(`Template alert quota reached for seller=${data.sellerId}`);
+      return;
+    }
+
     const buttons =
       data.reasonCode === 'AMBIGUOUS_MULTIPLE_EVIDENCE'
         ? [{ index: 1, payload: `REJECT:${proof.id}` }]
@@ -319,6 +354,11 @@ export class RepliesProcessor extends WorkerHost {
       });
       return;
     }
+
+    const allowed = this.billing
+      ? (await this.billing.recordTemplateAlert(data.sellerId)).allowed
+      : true;
+    if (!allowed) return;
 
     await this.whatsapp.sendUtilityTemplate({
       phoneNumberId: this.alertPhoneNumberId,
