@@ -7,9 +7,11 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { type AuthenticatedRequest, Roles } from '../auth/decorators/roles.decorator.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
@@ -17,10 +19,20 @@ import { SessionGuard } from '../auth/guards/session.guard.js';
 import { DecisionActor, MemberRole, ProofStatus } from '../generated/prisma/client.js';
 import { DashboardService } from './dashboard.service.js';
 
+const DATE_ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 const ListProofsQuerySchema = z.object({
   status: z.nativeEnum(ProofStatus).optional(),
+  from: z.string().regex(DATE_ISO_RE).optional(),
+  to: z.string().regex(DATE_ISO_RE).optional(),
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
+});
+
+const ExportProofsQuerySchema = z.object({
+  status: z.nativeEnum(ProofStatus).optional(),
+  from: z.string().regex(DATE_ISO_RE).optional(),
+  to: z.string().regex(DATE_ISO_RE).optional(),
 });
 
 const ConfirmProofSchema = z.object({
@@ -65,6 +77,26 @@ export class DashboardController {
     const parsed = ListProofsQuerySchema.safeParse(query);
     if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
     return this.dashboardService.listProofs(req.session.sellerId, parsed.data);
+  }
+
+  @SkipThrottle()
+  @Get('proofs/export.csv')
+  async exportProofsCsv(
+    @Req() req: AuthenticatedRequest,
+    @Query() query: unknown,
+    @Res() res: Response,
+  ) {
+    const parsed = ExportProofsQuerySchema.safeParse(query);
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    const { filename, csv } = await this.dashboardService.exportProofsCsv(
+      req.session.sellerId,
+      parsed.data,
+    );
+    res
+      .status(200)
+      .setHeader('Content-Type', 'text/csv; charset=utf-8')
+      .setHeader('Content-Disposition', `attachment; filename="${filename}"`)
+      .send(csv);
   }
 
   @SkipThrottle()

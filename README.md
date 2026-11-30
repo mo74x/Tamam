@@ -144,17 +144,17 @@ flowchart LR
 
 ### Evidence Sources & Parsers
 - **Supported `EvidenceSource` values:** `ANDROID_NOTIF`, `SMS_FORWARD`, `MANUAL_PASTE`, `EMAIL`.
-- **Deterministic Egyptian regex parsers:** `vf_cash_v1`, `instapay_notif_v1`, `cib_sms_v1`, and `nbe_sms_v1`.
+- **Deterministic Egyptian regex parsers (9 rails):** `instapay_notif_v1`, `vf_cash_v1`, `orange_cash_v1`, `etisalat_cash_v1`, `we_pay_v1`, `cib_sms_v1`, `nbe_sms_v1`, `banquemisr_sms_v1`, and `qnb_sms_v1`.
 - **LLM Fallback:** Invoked when regex parsers cannot extract fields, bounded by each seller's monthly plan quota.
-- **Corpus Evaluation:** `pnpm --filter api eval:corpus` runs a 24-fixture Egyptian SMS corpus (verified at 22/22 exact parses and 0% debit/OTP false positives).
+- **Corpus Evaluation:** `pnpm --filter api eval:corpus` runs a 36-fixture Egyptian SMS corpus across all 9 parsers (32 credits + 4 non-credit debit/OTP guards).
 
 ### Owner Dashboard (`apps/web`)
-- `/` — Public bilingual landing page for guests; live daily Cairo KPI summary, connected device heartbeat indicators, status filter tabs, cursor pagination, and 5-second polling while `WAITING` items exist for signed-in users.
+- `/` — Public bilingual landing page for guests; live daily Cairo KPI summary, connected device heartbeat indicators, status filter tabs, Cairo date-range filter, 1-click UTF-8 CSV export, cursor pagination, and 5-second polling while `WAITING` items exist for signed-in users.
 - `/landing` — Direct preview route for the public landing page even while signed in.
 - `/login` — Store signup, 6-digit OTP request/verify, and multi-seller workspace selector (`selectionToken`).
 - `/proofs/[id]` — Proof triage view with 300-second signed receipt URL (and on-error refresh), extracted fields, buyer `trustScore` meter, unclaimed candidate evidence linking, manual EGP-to-piasters entry for unparsed SMS, and confirm/reject actions.
 - `/evidence` — Manual SMS/notification paste form (`POST /api/evidence`) and filterable evidence log.
-- `/onboarding` — WhatsApp channel setup (`OWNER`), Android device registration with one-time token reveal (`OWNER`), and synthetic test round-trip trigger.
+- `/onboarding` — WhatsApp channel setup (`OWNER`), Android device registration with one-time token reveal, scannable QR pairing card & downloadable JSON preset (`OWNER`), and synthetic test round-trip trigger.
 - `/settings` — Match windows, debounce, retention days (`7–90`), Egyptian Arabic reply templates, evidence secret rotation, team management, monthly plan usage meters, and append-only audit log viewer (`OWNER`).
 - Supports shared Light/Dark themes and Arabic (`RTL`) / English (`LTR`) switching across the landing page, `/login`, and authenticated dashboard.
 
@@ -192,7 +192,8 @@ flowchart LR
 | Layer | Technologies |
 | --- | --- |
 | **Backend (`apps/api`)** | NestJS 12, TypeScript 6, Prisma 7 (`@prisma/adapter-pg`), PostgreSQL 14+, Redis & BullMQ, `@nestjs/schedule`, `@nestjs/throttler`, AWS S3 SDK (S3 / Cloudflare R2 / MinIO), `@google/genai`, `openai`, `sharp`, `zod`, `jose`, `luxon`, `oxlint`, Vitest |
-| **Frontend (`apps/web`)** | Next.js 15 (App Router), React 19, Tailwind CSS v4, TypeScript 5, `lucide-react`, Cairo Google Font, Vitest |
+| **Frontend (`apps/web`)** | Next.js 15 (App Router), React 19, Tailwind CSS v4, TypeScript 5, `lucide-react`, `qrcode`, Cairo Google Font, Vitest |
+| **Android Companion (`apps/android`)** | Kotlin, Android `NotificationListenerService`, `WorkManager` (15-min heartbeat), `EncryptedSharedPreferences`, `OkHttp`, Gradle (Kotlin DSL) |
 
 ---
 
@@ -201,10 +202,13 @@ flowchart LR
 ```text
 Tamam/
 ├── apps/
+│   ├── android/                     # Kotlin NotificationListener + Heartbeat companion app
+│   │   ├── app/src/main/java/com/tamam/companion/
+│   │   └── README.md                # Android Studio setup & QR/JSON pairing guide
 │   ├── api/
 │   │   ├── prisma/                  # Prisma schema and PostgreSQL migrations
 │   │   ├── scripts/
-│   │   │   └── eval-corpus.ts       # 24-fixture SMS parser accuracy evaluator
+│   │   │   └── eval-corpus.ts       # 36-fixture Egyptian SMS parser accuracy evaluator
 │   │   ├── src/
 │   │   │   ├── ai/                  # Vision extraction (Gemini primary / OpenAI fallback)
 │   │   │   ├── auth/                # Signup, OTP login, sessions, RBAC guards
@@ -279,7 +283,8 @@ API routes are unprefixed on the NestJS server (`http://localhost:3000`). Browse
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/summary/daily` | Session | Today's Cairo-timezone proof counts, confirmed EGP total (piasters), and device health. |
-| `GET` | `/proofs` | Session | Cursor-paginated proof queue with optional `?status=`, `?cursor=`, `?limit=` filters. |
+| `GET` | `/proofs` | Session | Cursor-paginated proof queue with optional `?status=`, `?from=`, `?to=`, `?cursor=`, `?limit=` filters. |
+| `GET` | `/proofs/export.csv` | Session | Download UTF-8 BOM CSV export of proofs with optional `?status=`, `?from=`, `?to=` filters. |
 | `GET` | `/proofs/:id` | Session | Full proof detail, 300s signed image URL, match info, and candidate unclaimed evidence. |
 | `POST` | `/proofs/:id/confirm` | `OWNER`, `MODERATOR` | Manually confirm a proof, optionally linking `evidenceId` and setting `manualAmountPiasters`. |
 | `POST` | `/proofs/:id/reject` | `OWNER`, `MODERATOR` | Reject a proof with optional `isFraud` flag and reviewer note. |

@@ -264,6 +264,126 @@
     }
   },
   {
+    "id": "orange-1",
+    "senderApp": "Orange Cash",
+    "rawText": "تم استلام مبلغ 450.00 جنيه من رقم 01212345678 رقم العملية ORC102031",
+    "receivedAt": "2026-11-26T11:46:00.000Z",
+    "expected": {
+      "isCredit": true,
+      "amountPiasters": "45000",
+      "ref": "ORC102031",
+      "sender": "01212345678"
+    }
+  },
+  {
+    "id": "orange-2",
+    "senderApp": "com.orange.egypt.orangecash",
+    "rawText": "You have received EGP 825.50 from 01299887766 Ref: ORC102032",
+    "receivedAt": "2026-11-26T11:46:30.000Z",
+    "expected": {
+      "isCredit": true,
+      "amountPiasters": "82550",
+      "ref": "ORC102032",
+      "sender": "01299887766"
+    }
+  },
+  {
+    "id": "etisalat-1",
+    "senderApp": "e& Cash",
+    "rawText": "تم استلام مبلغ 600 جنيه على محفظتك من 01123456789 رقم العملية ETC554431",
+    "receivedAt": "2026-11-26T11:47:00.000Z",
+    "expected": {
+      "isCredit": true,
+      "amountPiasters": "60000",
+      "ref": "ETC554431",
+      "sender": "01123456789"
+    }
+  },
+  {
+    "id": "etisalat-2",
+    "senderApp": "Etisalat Cash",
+    "rawText": "You received EGP 1,100.00 from 01144556677 Ref: ETC554432",
+    "receivedAt": "2026-11-26T11:47:30.000Z",
+    "expected": {
+      "isCredit": true,
+      "amountPiasters": "110000",
+      "ref": "ETC554432",
+      "sender": "01144556677"
+    }
+  },
+  {
+    "id": "wepay-1",
+    "senderApp": "WE Pay",
+    "rawText": "تم استلام مبلغ 350.50 جنيه من رقم 01512345678 رقم العملية WEP778891",
+    "receivedAt": "2026-11-26T11:48:00.000Z",
+    "expected": {
+      "isCredit": true,
+      "amountPiasters": "35050",
+      "ref": "WEP778891",
+      "sender": "01512345678"
+    }
+  },
+  {
+    "id": "wepay-2",
+    "senderApp": "com.te.wepay",
+    "rawText": "You have received EGP 990.00 from 01599887711 Ref: WEP778892",
+    "receivedAt": "2026-11-26T11:48:30.000Z",
+    "expected": {
+      "isCredit": true,
+      "amountPiasters": "99000",
+      "ref": "WEP778892",
+      "sender": "01599887711"
+    }
+  },
+  {
+    "id": "bm-1",
+    "senderApp": "Banque Misr",
+    "rawText": "بنك مصر: تم إضافة مبلغ 1,850.00 جنيه لحسابك من أحمد طارق رقم مرجعي BM26110011",
+    "receivedAt": "2026-11-26T11:49:00.000Z",
+    "expected": {
+      "isCredit": true,
+      "amountPiasters": "185000",
+      "ref": "BM26110011",
+      "sender": "احمد طارق"
+    }
+  },
+  {
+    "id": "bm-2",
+    "senderApp": "com.banquemisr.bmonline",
+    "rawText": "Banque Misr: Account credited with EGP 740.25 from Salma Nabil Ref: BM26110012",
+    "receivedAt": "2026-11-26T11:49:20.000Z",
+    "expected": {
+      "isCredit": true,
+      "amountPiasters": "74025",
+      "ref": "BM26110012",
+      "sender": "salma nabil"
+    }
+  },
+  {
+    "id": "qnb-1",
+    "senderApp": "QNB ALAHLI",
+    "rawText": "QNB ALAHLI: Account credited with EGP 2,200.00 from Heba Samy Ref: QNB26110021",
+    "receivedAt": "2026-11-26T11:49:40.000Z",
+    "expected": {
+      "isCredit": true,
+      "amountPiasters": "220000",
+      "ref": "QNB26110021",
+      "sender": "heba samy"
+    }
+  },
+  {
+    "id": "qnb-2",
+    "senderApp": "com.qnb.alahli",
+    "rawText": "QNB الأهلي: تم إضافة مبلغ 1,350.00 جنيه من شريف عادل رقم مرجعي QNB26110022",
+    "receivedAt": "2026-11-26T11:49:50.000Z",
+    "expected": {
+      "isCredit": true,
+      "amountPiasters": "135000",
+      "ref": "QNB26110022",
+      "sender": "شريف عادل"
+    }
+  },
+  {
     "id": "neg-otp",
     "senderApp": "CIB",
     "rawText": "CIB OTP: Your one-time verification code for EGP 500 transaction is 884411",
@@ -277,6 +397,24 @@
     "senderApp": "VF-Cash",
     "rawText": "تم تحويل مبلغ 400 جنيه إلى رقم 01011223344",
     "receivedAt": "2026-11-26T11:55:00.000Z",
+    "expected": {
+      "isCredit": false
+    }
+  },
+  {
+    "id": "neg-bm-debit",
+    "senderApp": "Banque Misr",
+    "rawText": "بنك مصر: تم خصم مبلغ 550.00 جنيه من بطاقتك لدى كارفور",
+    "receivedAt": "2026-11-26T11:56:00.000Z",
+    "expected": {
+      "isCredit": false
+    }
+  },
+  {
+    "id": "neg-qnb-otp",
+    "senderApp": "QNB ALAHLI",
+    "rawText": "QNB OTP code 551199 for transfer of EGP 900. Do not share.",
+    "receivedAt": "2026-11-26T11:57:00.000Z",
     "expected": {
       "isCredit": false
     }

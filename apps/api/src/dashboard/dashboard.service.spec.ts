@@ -230,4 +230,41 @@ describe('DashboardService', () => {
     });
     expect(res.nextCursor).toBe(`${t1.toISOString()}_a1`);
   });
+
+  it('exports proofs as UTF-8 BOM CSV with formula-injection protection and date range filter', async () => {
+    const { service, prisma } = makeDeps();
+    const createdAt = new Date('2026-11-29T10:15:00.000Z');
+    prisma.proof.findMany.mockResolvedValueOnce([
+      {
+        id: 'p_csv_1',
+        createdAt,
+        status: ProofStatus.CONFIRMED,
+        statusReason: null,
+        extractedAmountPiasters: 125050n,
+        extractedMethod: 'INSTAPAY',
+        extractedRef: 'IPN123456',
+        extractedSender: '=SUM(A1:A2)',
+        customer: { phone: '+201012345678', displayName: 'كريم, علي' },
+        match: {
+          score: 99,
+          decidedBy: DecisionActor.SYSTEM,
+          note: 'ok',
+          evidence: { parsedRef: 'IPN123456', source: EvidenceSource.ANDROID_NOTIF },
+        },
+      },
+    ]);
+
+    const res = await service.exportProofsCsv('s1', {
+      status: ProofStatus.CONFIRMED,
+      from: '2026-11-01',
+      to: '2026-11-30',
+    });
+
+    expect(res.filename).toBe('tamam-proofs-2026-11-01_to_2026-11-30.csv');
+    expect(res.rowCount).toBe(1);
+    expect(res.csv.startsWith('\uFEFFproof_id,')).toBe(true);
+    expect(res.csv).toContain('1250.50,125050');
+    expect(res.csv).toContain("'=SUM(A1:A2)");
+    expect(res.csv).toContain('"كريم, علي"');
+  });
 });

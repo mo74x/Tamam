@@ -130,6 +130,19 @@ export async function serverApiRequest<T>(
   return parseApiResponse<T>(res);
 }
 
+export function buildProofsExportUrl(params?: {
+  status?: ProofStatus | '';
+  from?: string;
+  to?: string;
+}): string {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set('status', params.status);
+  if (params?.from) qs.set('from', params.from);
+  if (params?.to) qs.set('to', params.to);
+  const query = qs.toString();
+  return `/api/proofs/export.csv${query ? `?${query}` : ''}`;
+}
+
 export const clientApi = {
   // Auth
   signup(input: { businessName: string; ownerPhone: string; ownerName: string }) {
@@ -166,9 +179,17 @@ export const clientApi = {
   getDailySummary() {
     return apiFetch<DailySummaryResponse>('/summary/daily');
   },
-  listProofs(params?: { status?: ProofStatus | ''; cursor?: string; limit?: number }) {
+  listProofs(params?: {
+    status?: ProofStatus | '';
+    from?: string;
+    to?: string;
+    cursor?: string;
+    limit?: number;
+  }) {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
+    if (params?.from) qs.set('from', params.from);
+    if (params?.to) qs.set('to', params.to);
     if (params?.cursor) qs.set('cursor', params.cursor);
     if (params?.limit) qs.set('limit', String(params.limit));
     const query = qs.toString();

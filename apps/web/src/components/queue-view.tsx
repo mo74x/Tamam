@@ -4,17 +4,20 @@ import {
   AlertTriangle,
   ArrowUpLeft,
   ArrowUpRight,
+  Calendar,
   CheckCircle2,
   Clock,
+  Download,
   RefreshCw,
   ShieldAlert,
   Smartphone,
+  X,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StatusBadge, TonePill } from '@/components/status-badge';
 import { useUiPreferences } from '@/components/ui-preferences-provider';
-import { ApiError, clientApi } from '@/lib/api';
+import { ApiError, buildProofsExportUrl, clientApi } from '@/lib/api';
 import {
   formatCairoDateTime,
   formatEgpFromPiasters,
@@ -53,6 +56,8 @@ export function QueueView({
   const [proofs, setProofs] = useState<ProofListItem[]>(initialProofs);
   const [nextCursor, setNextCursor] = useState<string | null>(initialCursor);
   const [statusFilter, setStatusFilter] = useState<ProofStatus | ''>('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(initialError ?? null);
@@ -63,19 +68,33 @@ export function QueueView({
     (summary?.counts.PROCESSING ?? 0) > 0 ||
     proofs.some((p) => p.status === 'WAITING' || p.status === 'PROCESSING');
 
-  const statusFilterRef = useRef(statusFilter);
-  statusFilterRef.current = statusFilter;
+  const filtersRef = useRef({ status: statusFilter, from: fromDate, to: toDate });
+  filtersRef.current = { status: statusFilter, from: fromDate, to: toDate };
 
   const refreshQueue = useCallback(
-    async (filter: ProofStatus | '', silent = false) => {
+    async (
+      filters: { status: ProofStatus | ''; from: string; to: string },
+      silent = false,
+    ) => {
       if (!silent) setLoading(true);
       setError(null);
       try {
         const [sumRes, listRes] = await Promise.all([
           clientApi.getDailySummary(),
-          clientApi.listProofs({ status: filter, limit: 20 }),
+          clientApi.listProofs({
+            status: filters.status,
+            from: filters.from || undefined,
+            to: filters.to || undefined,
+            limit: 20,
+          }),
         ]);
-        if (statusFilterRef.current !== filter) return;
+        if (
+          filtersRef.current.status !== filters.status ||
+          filtersRef.current.from !== filters.from ||
+          filtersRef.current.to !== filters.to
+        ) {
+          return;
+        }
         setSummary(sumRes);
         setProofs(listRes.items);
         setNextCursor(listRes.nextCursor);
@@ -101,14 +120,20 @@ export function QueueView({
   useEffect(() => {
     if (!hasWaiting) return;
     const timer = setInterval(() => {
-      void refreshQueue(statusFilterRef.current, true);
+      void refreshQueue(filtersRef.current, true);
     }, 5000);
     return () => clearInterval(timer);
   }, [hasWaiting, refreshQueue]);
 
   function handleSelectStatus(next: ProofStatus | '') {
     setStatusFilter(next);
-    void refreshQueue(next, false);
+    void refreshQueue({ status: next, from: fromDate, to: toDate }, false);
+  }
+
+  function handleDateChange(nextFrom: string, nextTo: string) {
+    setFromDate(nextFrom);
+    setToDate(nextTo);
+    void refreshQueue({ status: statusFilter, from: nextFrom, to: nextTo }, false);
   }
 
   async function handleLoadMore() {
@@ -118,6 +143,8 @@ export function QueueView({
     try {
       const res = await clientApi.listProofs({
         status: statusFilter,
+        from: fromDate || undefined,
+        to: toDate || undefined,
         cursor: nextCursor,
         limit: 20,
       });
@@ -135,6 +162,12 @@ export function QueueView({
       setLoadingMore(false);
     }
   }
+
+  const exportCsvUrl = buildProofsExportUrl({
+    status: statusFilter,
+    from: fromDate || undefined,
+    to: toDate || undefined,
+  });
 
   const confirmedCount = summary?.counts.CONFIRMED ?? 0;
   const waitingCount = (summary?.counts.WAITING ?? 0) + (summary?.counts.PROCESSING ?? 0);
@@ -170,13 +203,17 @@ export function QueueView({
           )}
           <button
             type="button"
-            onClick={() => void refreshQueue(statusFilter, false)}
+            onClick={() => void refreshQueue(filtersRef.current, false)}
             disabled={loading}
             className="btn-secondary text-xs"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             {isEn ? 'Refresh' : 'تحديث الآن'}
           </button>
+          <a href={exportCsvUrl} download className="btn-primary text-xs">
+            <Download className="h-3.5 w-3.5" />
+            <span>{isEn ? 'Export CSV' : 'تصدير CSV'}</span>
+          </a>
         </div>
       </div>
 
@@ -350,6 +387,60 @@ export function QueueView({
           >
             {isEn ? 'Paste bank SMS manually →' : 'لصق رسالة بنك يدوياً ←'}
           </Link>
+        </div>
+
+        {/* Date-range reporting bar (Cairo YYYY-MM-DD) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-secondary)]">
+              <Calendar className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+              <span>{isEn ? 'Date range:' : 'الفترة الزمنية:'}</span>
+            </span>
+            <input
+              type="date"
+              dir="ltr"
+              aria-label={isEn ? 'From date' : 'من تاريخ'}
+              value={fromDate}
+              onChange={(e) => handleDateChange(e.target.value, toDate)}
+              className="field-input min-h-[38px] w-auto py-1 text-xs tabular-nums"
+            />
+            <span className="text-xs text-[var(--ink-muted)]">{isEn ? 'to' : 'إلى'}</span>
+            <input
+              type="date"
+              dir="ltr"
+              aria-label={isEn ? 'To date' : 'إلى تاريخ'}
+              value={toDate}
+              onChange={(e) => handleDateChange(fromDate, e.target.value)}
+              className="field-input min-h-[38px] w-auto py-1 text-xs tabular-nums"
+            />
+            {(fromDate || toDate) && (
+              <button
+                type="button"
+                onClick={() => handleDateChange('', '')}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>{isEn ? 'Clear' : 'مسح'}</span>
+              </button>
+            )}
+          </div>
+
+          <a
+            href={exportCsvUrl}
+            download
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>
+              {fromDate || toDate
+                ? isEn
+                  ? 'Export filtered CSV'
+                  : 'تصدير الفترة CSV'
+                : isEn
+                  ? 'Export current view CSV'
+                  : 'تصدير القائمة CSV'}
+            </span>
+          </a>
         </div>
 
         {error && (

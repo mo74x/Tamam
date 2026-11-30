@@ -1,6 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { toAsciiDigits } from '../../common/normalize.js';
-import { CibParser, InstaPayParser, NbeParser, VodafoneCashParser } from './egypt-parsers.js';
+import {
+  BanqueMisrParser,
+  CibParser,
+  EtisalatCashParser,
+  InstaPayParser,
+  NbeParser,
+  OrangeCashParser,
+  QnbParser,
+  VodafoneCashParser,
+  WePayParser,
+} from './egypt-parsers.js';
 import { LlmEvidenceFallbackService } from './llm-fallback.service.js';
 import { EvidenceParser, ParsedEvidence } from './parser.interface.js';
 
@@ -14,8 +24,13 @@ export class ParserRegistryService {
   private readonly parsers: EvidenceParser[] = [
     new InstaPayParser(),
     new VodafoneCashParser(),
+    new OrangeCashParser(),
+    new EtisalatCashParser(),
+    new WePayParser(),
     new CibParser(),
     new NbeParser(),
+    new BanqueMisrParser(),
+    new QnbParser(),
   ];
 
   constructor(private readonly llmFallback: LlmEvidenceFallbackService) {}

@@ -1,4 +1,14 @@
-import { CibParser, InstaPayParser, NbeParser, VodafoneCashParser } from './egypt-parsers.js';
+import {
+  BanqueMisrParser,
+  CibParser,
+  EtisalatCashParser,
+  InstaPayParser,
+  NbeParser,
+  OrangeCashParser,
+  QnbParser,
+  VodafoneCashParser,
+  WePayParser,
+} from './egypt-parsers.js';
 import { ParserRegistryService } from './parser-registry.service.js';
 
 describe('Egyptian Bank & Wallet Parsers', () => {
@@ -139,5 +149,79 @@ describe('Egyptian Bank & Wallet Parsers', () => {
     // Unscoped fallback that matches no parser still falls back to LLM
     await registry.parse(null, 'Random unrelated message', now, { allowUnscopedFallback: true });
     expect(mockLlm.parse).toHaveBeenCalledTimes(1);
+  });
+
+  it('parses Orange Cash, e& Cash (Etisalat), and WE Pay mobile wallets and ignores debits', async () => {
+    const orangeRes = await registry.parse(
+      'Orange Cash',
+      'تم استلام مبلغ 450.00 جنيه من رقم 01212345678 رقم العملية ORC102030',
+      now,
+    );
+    expect(orangeRes).toMatchObject({
+      amountPiasters: 45000n,
+      ref: 'ORC102030',
+      sender: '01212345678',
+      parserName: 'orange_cash_v1',
+    });
+
+    const etisalatRes = await registry.parse(
+      'e& Cash',
+      'تم استلام مبلغ 600 جنيه على محفظتك من 01123456789 رقم العملية ETC554433',
+      now,
+    );
+    expect(etisalatRes).toMatchObject({
+      amountPiasters: 60000n,
+      ref: 'ETC554433',
+      sender: '01123456789',
+      parserName: 'etisalat_cash_v1',
+    });
+
+    const weRes = await registry.parse(
+      'WE Pay',
+      'You have received EGP 350.50 from 01512345678 Ref: WEP778899',
+      now,
+    );
+    expect(weRes).toMatchObject({
+      amountPiasters: 35050n,
+      ref: 'WEP778899',
+      sender: '01512345678',
+      parserName: 'we_pay_v1',
+    });
+
+    expect(new OrangeCashParser().supports(null)).toBe(false);
+    expect(new OrangeCashParser().parse('تم تحويل مبلغ 200 جنيه إلى 01200000000', now)).toBeNull();
+    expect(new EtisalatCashParser().supports(null)).toBe(false);
+    expect(new WePayParser().supports(null)).toBe(false);
+  });
+
+  it('parses Banque Misr and QNB Alahli credit SMS and rejects debit alerts', async () => {
+    const bmRes = await registry.parse(
+      'Banque Misr',
+      'بنك مصر: تم إضافة مبلغ 1,850.00 جنيه لحسابك من أحمد طارق رقم مرجعي BM26110011',
+      now,
+    );
+    expect(bmRes).toMatchObject({
+      amountPiasters: 185000n,
+      ref: 'BM26110011',
+      sender: 'احمد طارق',
+      parserName: 'banquemisr_sms_v1',
+    });
+
+    const qnbRes = await registry.parse(
+      'QNB ALAHLI',
+      'QNB ALAHLI: Account credited with EGP 2,200.00 from Heba Samy Ref: QNB26110022',
+      now,
+    );
+    expect(qnbRes).toMatchObject({
+      amountPiasters: 220000n,
+      ref: 'QNB26110022',
+      sender: 'heba samy',
+      parserName: 'qnb_sms_v1',
+    });
+
+    expect(new BanqueMisrParser().supports(null)).toBe(false);
+    expect(new BanqueMisrParser().parse('تم خصم 300 جنيه من بطاقتك', now)).toBeNull();
+    expect(new QnbParser().supports(null)).toBe(false);
+    expect(new QnbParser().parse('QNB: Card purchase EGP 450', now)).toBeNull();
   });
 });

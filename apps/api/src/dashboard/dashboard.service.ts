@@ -40,6 +40,48 @@ export function decodeCursor(cursor?: string): { createdAt: Date; id: string } |
   return { createdAt: date, id };
 }
 
+export function buildCairoDateRangeFilter(
+  from?: string,
+  to?: string,
+): Prisma.DateTimeFilter | undefined {
+  const filter: Prisma.DateTimeFilter = {};
+  if (from) {
+    const start = DateTime.fromISO(from, { zone: 'Africa/Cairo' });
+    if (start.isValid) {
+      filter.gte = start.startOf('day').toUTC().toJSDate();
+    }
+  }
+  if (to) {
+    const end = DateTime.fromISO(to, { zone: 'Africa/Cairo' });
+    if (end.isValid) {
+      filter.lte = end.endOf('day').toUTC().toJSDate();
+    }
+  }
+  return Object.keys(filter).length > 0 ? filter : undefined;
+}
+
+export function escapeCsvCell(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) return '';
+  let str = String(value);
+  // Neutralize spreadsheet formula injection when opened in Excel/Sheets
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function formatPiastersDecimal(piasters: bigint | null | undefined): string {
+  if (piasters === null || piasters === undefined) return '';
+  const neg = piasters < 0n;
+  const abs = neg ? -piasters : piasters;
+  const whole = abs / 100n;
+  const frac = (abs % 100n).toString().padStart(2, '0');
+  return `${neg ? '-' : ''}${whole.toString()}.${frac}`;
+}
+
 @Injectable()
 export class DashboardService {
   constructor(
@@ -51,10 +93,11 @@ export class DashboardService {
 
   async listProofs(
     sellerId: string,
-    query: { status?: ProofStatus; cursor?: string; limit?: number },
+    query: { status?: ProofStatus; from?: string; to?: string; cursor?: string; limit?: number },
   ) {
     const take = Math.min(Math.max(1, query.limit ?? 20), 50);
     const parsedCursor = decodeCursor(query.cursor);
+    const dateFilter = buildCairoDateRangeFilter(query.from, query.to);
 
     const statusFilter: Prisma.ProofWhereInput = query.status
       ? { status: query.status }
@@ -73,6 +116,7 @@ export class DashboardService {
       where: {
         sellerId,
         ...statusFilter,
+        ...(dateFilter ? { createdAt: dateFilter } : {}),
         ...cursorFilter,
       },
       include: {
@@ -438,5 +482,98 @@ export class DashboardService {
       })),
       nextCursor,
     };
+  }
+
+  async exportProofsCsv(
+    sellerId: string,
+    query: { status?: ProofStatus; from?: string; to?: string },
+  ): Promise<{ filename: string; csv: string; rowCount: number }> {
+    const dateFilter = buildCairoDateRangeFilter(query.from, query.to);
+    const statusFilter: Prisma.ProofWhereInput = query.status
+      ? { status: query.status }
+      : { status: { not: ProofStatus.SUPERSEDED } };
+
+    const rows = await this.prisma.proof.findMany({
+      where: {
+        sellerId,
+        ...statusFilter,
+        NOT: { statusReason: 'TEST_ROUNDTRIP' },
+        ...(dateFilter ? { createdAt: dateFilter } : {}),
+      },
+      include: {
+        customer: { select: { phone: true, displayName: true } },
+        match: {
+          select: {
+            score: true,
+            decidedBy: true,
+            note: true,
+            evidence: {
+              select: {
+                parsedRef: true,
+                source: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 5000,
+    });
+
+    const header = [
+      'proof_id',
+      'created_at_cairo',
+      'status',
+      'status_reason',
+      'amount_egp',
+      'amount_piasters',
+      'method',
+      'reference',
+      'sender',
+      'customer_phone',
+      'customer_name',
+      'match_score',
+      'decided_by',
+      'matched_evidence_ref',
+      'matched_evidence_source',
+      'note',
+    ];
+
+    const lines = [header.join(',')];
+    for (const p of rows) {
+      const cairoTs = DateTime.fromJSDate(p.createdAt)
+        .setZone('Africa/Cairo')
+        .toFormat('yyyy-MM-dd HH:mm:ss');
+      lines.push(
+        [
+          p.id,
+          cairoTs,
+          p.status,
+          p.statusReason ?? '',
+          formatPiastersDecimal(p.extractedAmountPiasters),
+          p.extractedAmountPiasters?.toString() ?? '',
+          p.extractedMethod ?? '',
+          p.extractedRef ?? '',
+          p.extractedSender ?? '',
+          p.customer?.phone ?? '',
+          p.customer?.displayName ?? '',
+          p.match?.score ?? '',
+          p.match?.decidedBy ?? '',
+          p.match?.evidence?.parsedRef ?? '',
+          p.match?.evidence?.source ?? '',
+          p.match?.note ?? '',
+        ]
+          .map(escapeCsvCell)
+          .join(','),
+      );
+    }
+
+    const today = DateTime.now().setZone('Africa/Cairo').toISODate() ?? 'export';
+    const rangeTag = query.from || query.to ? `${query.from ?? 'start'}_to_${query.to ?? today}` : today;
+    const filename = `tamam-proofs-${rangeTag}.csv`;
+    // UTF-8 BOM ensures Microsoft Excel opens Arabic text cleanly without mojibake
+    const csv = `\uFEFF${lines.join('\r\n')}\r\n`;
+
+    return { filename, csv, rowCount: rows.length };
   }
 }

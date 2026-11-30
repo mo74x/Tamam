@@ -3,8 +3,6 @@
 import {
   ArrowUpLeft,
   ArrowUpRight,
-  Check,
-  Copy,
   FlaskConical,
   MessageSquare,
   Plus,
@@ -13,6 +11,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { DevicePairingCard } from '@/components/device-pairing-card';
 import { TonePill } from '@/components/status-badge';
 import { useUiPreferences } from '@/components/ui-preferences-provider';
 import { ApiError, clientApi } from '@/lib/api';
@@ -56,10 +55,10 @@ export function OnboardingView({
   const [appVersion, setAppVersion] = useState('1.0.0');
   const [savingDevice, setSavingDevice] = useState(false);
   const [oneTimeDeviceToken, setOneTimeDeviceToken] = useState<{
+    deviceId: string;
     label: string;
     token: string;
   } | null>(null);
-  const [copiedToken, setCopiedToken] = useState(false);
 
   // Synthetic test round-trip state
   const [runningTest, setRunningTest] = useState(false);
@@ -138,8 +137,11 @@ export function OnboardingView({
         appVersion: appVersion.trim() || '1.0.0',
       });
       setDevices((prev) => [...prev, { ...res.device, hasToken: true }]);
-      setOneTimeDeviceToken({ label: res.device.deviceLabel, token: res.token });
-      setCopiedToken(false);
+      setOneTimeDeviceToken({
+        deviceId: res.device.id,
+        label: res.device.deviceLabel,
+        token: res.token,
+      });
       setDeviceLabel('');
     } catch (err) {
       setError(
@@ -167,15 +169,6 @@ export function OnboardingView({
             ? 'Could not remove device.'
             : 'تعذر إزالة الجهاز',
       );
-    }
-  }
-
-  async function handleCopyToken(token: string) {
-    try {
-      await navigator.clipboard.writeText(token);
-      setCopiedToken(true);
-    } catch {
-      setCopiedToken(false);
     }
   }
 
@@ -427,38 +420,14 @@ export function OnboardingView({
           </span>
         </div>
 
-        {/* One-time device token banner */}
+        {/* One-time device QR pairing & token card */}
         {oneTimeDeviceToken && (
-          <div className="rounded-md border border-[var(--tone-amber-border)] bg-[var(--tone-amber-bg)] p-4">
-            <p className="text-sm font-bold text-[var(--tone-amber-fg)]">
-              {isEn
-                ? `Device "${oneTimeDeviceToken.label}" registered — save this token now`
-                : `تم تسجيل الجهاز «${oneTimeDeviceToken.label}» — احفظ رمز الجهاز الآن`}
-            </p>
-            <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-              {isEn
-                ? 'This token is shown once only. Paste it into your Android alert forwarder.'
-                : 'يظهر هذا الرمز مرة واحدة فقط. ألصقه داخل تطبيق تمام للأندرويد لربط الإشعارات بأمان.'}
-            </p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <code
-                dir="ltr"
-                className="flex-1 overflow-x-auto rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-bold text-[var(--ink-primary)] tabular-nums"
-              >
-                {oneTimeDeviceToken.token}
-              </code>
-              <button
-                type="button"
-                onClick={() => void handleCopyToken(oneTimeDeviceToken.token)}
-                className="btn-primary h-10 min-h-0 px-3.5 text-xs"
-              >
-                {copiedToken ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                <span>
-                  {copiedToken ? (isEn ? 'Copied' : 'تم النسخ') : isEn ? 'Copy token' : 'نسخ الرمز'}
-                </span>
-              </button>
-            </div>
-          </div>
+          <DevicePairingCard
+            sellerId={sellerId}
+            deviceId={oneTimeDeviceToken.deviceId}
+            deviceLabel={oneTimeDeviceToken.label}
+            token={oneTimeDeviceToken.token}
+          />
         )}
 
         {devices.length > 0 ? (

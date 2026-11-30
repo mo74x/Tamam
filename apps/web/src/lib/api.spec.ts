@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiError,
   apiFetch,
+  buildProofsExportUrl,
   extractErrorMessage,
   getApiInternalUrl,
   serverApiRequest,
@@ -168,5 +169,16 @@ describe('API client (CSR & SSR)', () => {
       ),
     ).toBe('String must contain at least 5 character(s)');
     expect(new ApiError(401, 'Unauthorized').status).toBe(401);
+  });
+
+  it('builds CSV export URLs with optional status and Cairo date range filters', () => {
+    expect(buildProofsExportUrl()).toBe('/api/proofs/export.csv');
+    expect(
+      buildProofsExportUrl({
+        status: 'CONFIRMED',
+        from: '2026-11-01',
+        to: '2026-11-30',
+      }),
+    ).toBe('/api/proofs/export.csv?status=CONFIRMED&from=2026-11-01&to=2026-11-30');
   });
 });
